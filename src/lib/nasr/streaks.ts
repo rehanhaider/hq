@@ -55,7 +55,7 @@ export function fajrOnTimeStreak(
   days: Pick<NasrDay, "date" | "fajr">[],
   today: string,
 ): StreakResult {
-  return computeStreak(days, (d) => d.fajr === "ontime", today);
+  return prayerOnTimeStreak(days, "fajr", today);
 }
 
 export function prayerStreak(
@@ -78,9 +78,9 @@ export function prayerStreak(
  * A prayer's on-time streak on Today. Today stays open only while the prayer
  * is unlogged: logging it qada or missed breaks the streak at once.
  */
-export function prayerOnTimeStreak(
-  days: Pick<NasrDay, "date" | Prayer>[],
-  prayer: Prayer,
+export function prayerOnTimeStreak<P extends Prayer>(
+  days: Pick<NasrDay, "date" | P>[],
+  prayer: P,
   today: string,
 ): StreakResult {
   return computeStreak(

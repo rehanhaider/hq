@@ -83,6 +83,17 @@ describe("fajrOnTimeStreak", () => {
     const days = [makeDay("2025-01-09", "qada"), makeDay("2025-01-10", "qada")];
     expect(fajrOnTimeStreak(days, "2025-01-10").current).toBe(0);
   });
+  it("keeps the streak when today is logged before Fajr", () => {
+    const days = [
+      makeDay("2025-01-08", "ontime"),
+      makeDay("2025-01-09", "ontime"),
+      { ...makeDay("2025-01-10"), istighfar_count: 33 },
+    ];
+    expect(fajrOnTimeStreak(days, "2025-01-10")).toEqual({
+      current: 2,
+      longest: 2,
+    });
+  });
 });
 
 describe("openDayStreak", () => {
