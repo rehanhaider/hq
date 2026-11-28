@@ -15,6 +15,7 @@ import {
   istighfarMutationKey,
   istighfarMutationOptions,
   latestIstighfarCount,
+  liveNasrDays,
   nasrDayQuery,
   nasrQuery,
   nextIstighfarSave,
@@ -33,9 +34,9 @@ import {
   middayPrayerLabel,
   nasrTodaySearchSchema,
   openDayStreak,
+  prayerOnTimeStreak,
   rowStrip,
   shiftDate,
-  withDay,
   type NasrContent,
   type NasrContentItemKey,
   type NasrDay,
@@ -141,7 +142,7 @@ function TodayPage() {
   }
   const data = summary.data;
   const day = dayQuery.data && withDayWrites(dayQuery.data, pendingWrites);
-  const history = data && day ? withDay(data.days, day) : (data?.days ?? []);
+  const history = liveNasrDays(queryClient);
   const logged = prayers.filter(
     ({ key }) => (day?.[key] ?? null) !== null,
   ).length;
@@ -429,7 +430,7 @@ function StreaksSection({
             key={key}
             label={key === "dhuhr" ? middayPrayerLabel(selected) : label}
             selected={selected}
-            streak={openDayStreak(history, today, (day) => day[key] === "ontime")}
+            streak={prayerOnTimeStreak(history, key, today)}
             marks={rowStrip(history, today, STRIP_DAYS, (day) => {
               const status = day?.[key];
               return status ? prayerStripTones[status] : "empty";
@@ -478,7 +479,7 @@ function StreakRow({
     <div className="grid grid-cols-[6.5rem_minmax(0,1fr)_1.75rem] items-center gap-2 py-1">
       <span className="truncate text-xs text-muted-foreground">{label}</span>
       <div
-        className="flex min-w-0 justify-end gap-0.5 overflow-hidden py-0.5 pr-[3px]"
+        className="flex min-w-0 justify-end gap-0.5 overflow-hidden py-1 pr-[3px]"
         role="img"
         aria-label={`${label}: ${current}-day streak, best ${longest}`}
       >

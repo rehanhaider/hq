@@ -74,6 +74,22 @@ export function prayerStreak(
   );
 }
 
+/**
+ * A prayer's on-time streak on Today. Today stays open only while the prayer
+ * is unlogged: logging it qada or missed breaks the streak at once.
+ */
+export function prayerOnTimeStreak(
+  days: Pick<NasrDay, "date" | Prayer>[],
+  prayer: Prayer,
+  today: string,
+): StreakResult {
+  return computeStreak(
+    days.filter((day) => day.date !== today || day[prayer] !== null),
+    (day) => day[prayer] === "ontime",
+    today,
+  );
+}
+
 export interface PracticeStreaks {
   morning_adhkar: StreakResult;
   evening_adhkar: StreakResult;

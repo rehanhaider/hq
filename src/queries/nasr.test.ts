@@ -16,7 +16,9 @@ import {
   istighfarMutationKey,
   istighfarMutationOptions,
   latestIstighfarCount,
+  liveNasrDays,
   nasrKeys,
+  nasrQuery,
   nextIstighfarSave,
   pendingIstighfarCount,
   saveFailure,
@@ -215,6 +217,48 @@ describe("Nasr day writes", () => {
     tick(date, second!);
     await answer(1);
     expect(shownError(dayWriteMutationKey)).toBeNull();
+  });
+});
+
+describe("liveNasrDays", () => {
+  /** A summary whose day list is `days`, fetched at `updatedAt`. */
+  function summarize(client: QueryClient, days: NasrDay[], updatedAt = 1) {
+    client.setQueryData(nasrQuery.queryKey, { days } as never, { updatedAt });
+  }
+
+  it("keeps a left day's unsaved and saved taps until the summary refetches", async () => {
+    const { client, tick, answer } = setup();
+    const [first, second] = adhkarItemIds("morning_adhkar");
+    summarize(client, [emptyDay(dayBefore), emptyDay(date)]);
+    // Two taps on one day, then the page moves to another before they save.
+    tick(dayBefore, first!);
+    tick(dayBefore, second!);
+    const left = () => liveNasrDays(client).find((day) => day.date === dayBefore)!;
+    expect(left().adhkar_ticks).toEqual([first, second]);
+    await answer(1);
+    expect(left().adhkar_ticks).toEqual([first, second]);
+    // Both saved; the summary has not refetched yet.
+    await answer(1);
+    expect(left().adhkar_ticks).toEqual([first, second]);
+  });
+
+  it("prefers the summary over an older cached day", () => {
+    const client = new QueryClient();
+    client.setQueryData(nasrKeys.day(dayBefore), emptyDay(dayBefore), {
+      updatedAt: 1,
+    });
+    summarize(client, [{ ...emptyDay(dayBefore), fajr: "ontime" }], 2);
+    expect(liveNasrDays(client)).toEqual([{ ...emptyDay(dayBefore), fajr: "ontime" }]);
+  });
+
+  it("adds a day the summary does not have yet, in date order", () => {
+    const client = new QueryClient();
+    summarize(client, [emptyDay(dayBefore)]);
+    client.setQueryData(nasrKeys.day(date), { ...emptyDay(date), isha: "qada" });
+    expect(liveNasrDays(client).map((day) => [day.date, day.isha])).toEqual([
+      [dayBefore, null],
+      [date, "qada"],
+    ]);
   });
 });
 
