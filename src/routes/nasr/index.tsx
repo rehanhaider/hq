@@ -66,8 +66,16 @@ const prayers: Array<{
   { key: "isha", label: "Isha" },
 ];
 
-type NightKey = "night_ayat_kursi" | "night_baqarah" | "night_three_suras";
+const nightKeys = ["night_ayat_kursi", "night_baqarah", "night_three_suras"] as const;
+type NightKey = (typeof nightKeys)[number];
 type BoolKey = (typeof boolItems)[number]["key"] | NightKey;
+
+function nightItemKey(id: string): NightKey | undefined {
+  if (id === "night-kursi") return "night_ayat_kursi";
+  if (id === "night-baqarah") return "night_baqarah";
+  // The three suras are recited together and share one stored part.
+  if (id.startsWith("night-sura-")) return "night_three_suras";
+}
 
 const boolItems: Array<{
   key: keyof Pick<NasrDay, "morning_adhkar" | "evening_adhkar" | "ruqyah" | "daily_duas">;
@@ -145,6 +153,16 @@ function TodayPage() {
   const logged = prayers.filter(
     ({ key }) => (day?.[key] ?? null) !== null,
   ).length;
+  const nightDone = nightKeys.filter((key) => day?.[key]).length;
+  const nightItems = (data?.content ?? []).filter(
+    (item) => item.item_key === "night_ayat",
+  );
+  const nightTicks = nightItems
+    .filter((item) => {
+      const key = nightItemKey(item.id);
+      return key && day?.[key];
+    })
+    .map((item) => item.id);
   const readableDate = selected
     ? new Date(`${selected}T12:00:00Z`).toLocaleDateString("en-GB", {
         weekday: "long",
@@ -178,6 +196,20 @@ function TodayPage() {
       kind: "update",
       data: { date: selected, [key]: !current[key] },
     }));
+  }
+  function toggleNight() {
+    writeDay((current) => {
+      const value = !nightKeys.every((key) => current[key]);
+      return {
+        kind: "update",
+        data: {
+          date: selected,
+          night_ayat_kursi: value,
+          night_baqarah: value,
+          night_three_suras: value,
+        },
+      };
+    });
   }
   function tickItem(id: string) {
     writeDay((current) => ({
@@ -309,13 +341,18 @@ function TodayPage() {
                     onTickItem={itemized ? tickItem : undefined}
                   />
                 ))}
-                <NightDisclosure
+                <PracticeDisclosure
+                  itemKey="night_ayat"
                   openOnArrival={search.guide === "night"}
-                  day={day}
-                  items={(data?.content ?? []).filter(
-                    (item) => item.item_key === "night_ayat",
-                  )}
-                  onToggle={toggleField}
+                  complete={nightDone === nightKeys.length}
+                  count={{ done: nightDone, total: nightKeys.length }}
+                  items={nightItems}
+                  onToggle={toggleNight}
+                  ticks={nightTicks}
+                  onTickItem={(id) => {
+                    const key = nightItemKey(id);
+                    if (key) toggleField(key);
+                  }}
                 />
               </div>
             </section>
@@ -518,6 +555,7 @@ function PracticeDisclosure({
   itemKey,
   openOnArrival,
   complete,
+  count,
   streak,
   itemStreaks,
   items,
@@ -528,6 +566,7 @@ function PracticeDisclosure({
   itemKey: NasrContentItemKey;
   openOnArrival: boolean;
   complete: boolean;
+  count?: { done: number; total: number };
   /** The practice's own streak, for the sets ticked as a whole. */
   streak?: StreakResult;
   /** One streak per guide item, for practices whose items stand alone. */
@@ -542,7 +581,8 @@ function PracticeDisclosure({
   const guide = NASR_GUIDES[itemKey];
   // Optional items are ticked in the guide but never counted toward the set.
   const required = items.filter((item) => !item.optional);
-  const done = required.filter((item) => ticks?.includes(item.id)).length;
+  const total = count?.total ?? required.length;
+  const done = count?.done ?? required.filter((item) => ticks?.includes(item.id)).length;
   return (
     <div ref={ref} className="scroll-mt-16">
       <div className="list-row items-start">
@@ -562,11 +602,11 @@ function PracticeDisclosure({
               className={`block text-sm font-medium ${complete ? "text-positive" : ""}`}
             >
               {guide.title}
-              {ticks !== undefined && required.length > 0 && (
+              {(count !== undefined || ticks !== undefined) && total > 0 && (
                 <>
                   {" "}
                   <span className="text-xs tabular-nums text-muted-foreground">
-                    {done}/{required.length}
+                    {done}/{total}
                   </span>
                 </>
               )}
@@ -605,84 +645,6 @@ function PracticeDisclosure({
   );
 }
 
-function NightDisclosure({
-  openOnArrival,
-  day,
-  items,
-  onToggle,
-}: {
-  openOnArrival: boolean;
-  day: NasrDay | undefined;
-  items: NasrContent[];
-  onToggle: (key: NightKey) => void;
-}) {
-  const [open, setOpen] = useState(openOnArrival);
-  const ref = useScrollOnArrival(openOnArrival);
-  const checks = [
-    {
-      key: "night_ayat_kursi" as const,
-      label: "Ayat al-Kursi",
-      value: day?.night_ayat_kursi ?? false,
-    },
-    {
-      key: "night_baqarah" as const,
-      label: "Al-Baqarah 285–286",
-      value: day?.night_baqarah ?? false,
-    },
-    {
-      key: "night_three_suras" as const,
-      label: "Three suras + wipe",
-      value: day?.night_three_suras ?? false,
-    },
-  ];
-  const completed = checks.filter((check) => check.value).length;
-  return (
-    <div ref={ref} className="scroll-mt-16">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
-        className="list-row w-full items-start text-left"
-      >
-        <span className="min-w-0">
-          <span
-            className={`text-sm font-medium ${completed === 3 ? "text-positive" : ""}`}
-          >
-            Night recitation{" "}
-            <span className="text-xs tabular-nums text-muted-foreground">
-              {completed}/3
-            </span>
-          </span>
-          <span className="mt-0.5 block text-xs leading-5 text-muted-foreground">
-            At bedtime · tracked in three parts
-          </span>
-        </span>
-        <span className="shrink-0 text-xs font-medium text-primary">
-          {open ? "Hide guide" : "Open guide"}
-        </span>
-      </button>
-      {open && (
-        <div className="pb-4">
-          <div className="grid gap-2 pb-3 sm:grid-cols-3">
-            {checks.map((check) => (
-              <button
-                key={check.key}
-                type="button"
-                onClick={() => onToggle(check.key)}
-                className={`flex min-h-11 items-center gap-2 rounded-lg border px-3 py-2.5 text-left text-xs font-medium ${check.value ? "border-positive/30 bg-positive/10 text-positive" : "text-muted-foreground"}`}
-              >
-                <CheckMark complete={check.value} />
-                {check.label}
-              </button>
-            ))}
-          </div>
-          <PracticeGuide itemKey="night_ayat" items={items} nested />
-        </div>
-      )}
-    </div>
-  );
-}
-
 function GuideHeading({
   label,
   itemKey,
@@ -714,14 +676,12 @@ function GuideHeading({
 function PracticeGuide({
   itemKey,
   items,
-  nested = false,
   ticks,
   onTickItem,
   streaks,
 }: {
   itemKey: NasrContentItemKey;
   items: NasrContent[];
-  nested?: boolean;
   ticks?: string[];
   onTickItem?: (id: string) => void;
   streaks?: Record<string, StreakResult>;
@@ -741,7 +701,7 @@ function PracticeGuide({
       />
     ));
   return (
-    <div className={`rounded-xl bg-muted/30 px-4 pb-5 pt-4 ${nested ? "mt-1" : ""}`}>
+    <div className="rounded-xl bg-muted/30 px-4 pb-5 pt-4">
       <p className="text-xs font-medium text-primary">{guide.window}</p>
       <p className="mt-1 text-sm leading-6 text-muted-foreground">
         {guide.summary}
