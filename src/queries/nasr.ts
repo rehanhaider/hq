@@ -217,6 +217,33 @@ export function currentNasrDay(
 }
 
 /**
+ * The day list Today's streaks draw from: the summary's days, with each day
+ * whose own cache is newer than the summary, or that has unsaved writes, in
+ * place of its row and with those writes applied. A day left while it saves
+ * keeps what was tapped, both while its writes queue and after they save but
+ * before the summary refetches.
+ */
+export function liveNasrDays(client: QueryClient): NasrDay[] {
+  const summary = client.getQueryState(nasrQuery.queryKey);
+  const writes = client
+    .getMutationCache()
+    .findAll(pendingDayWriteFilters)
+    .map((mutation) => mutation.state.variables as DayWrite | undefined);
+  const pending = new Set(writes.flatMap((write) => (write ? [write.data.date] : [])));
+  const rows = new Map((summary?.data?.days ?? []).map((day) => [day.date, day]));
+  for (const query of client.getQueryCache().findAll({ queryKey: ["nasr", "day"] })) {
+    const cached = query.state.data as NasrDay | undefined;
+    if (!cached) continue;
+    if (
+      pending.has(cached.date) ||
+      query.state.dataUpdatedAt > (summary?.dataUpdatedAt ?? 0)
+    )
+      rows.set(cached.date, withDayWrites(cached, writes));
+  }
+  return [...rows.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/**
  * Write a returned day to the cache. The writes share one queue, so this is
  * the newest state. Once the day has no writes of either kind left, the page
  * refetches the day, the summary, and Home.

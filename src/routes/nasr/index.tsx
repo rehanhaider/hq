@@ -15,6 +15,7 @@ import {
   istighfarMutationKey,
   istighfarMutationOptions,
   latestIstighfarCount,
+  liveNasrDays,
   nasrDayQuery,
   nasrQuery,
   nextIstighfarSave,
@@ -32,6 +33,9 @@ import {
   dayOrToday,
   middayPrayerLabel,
   nasrTodaySearchSchema,
+  openDayStreak,
+  prayerOnTimeStreak,
+  rowStrip,
   shiftDate,
   type NasrContent,
   type NasrContentItemKey,
@@ -39,6 +43,7 @@ import {
   type PracticeStreaks,
   type PrayerStatus,
   type StreakResult,
+  type StripTone,
 } from "@/lib/nasr";
 
 /**
@@ -137,6 +142,7 @@ function TodayPage() {
   }
   const data = summary.data;
   const day = dayQuery.data && withDayWrites(dayQuery.data, pendingWrites);
+  const history = liveNasrDays(queryClient);
   const logged = prayers.filter(
     ({ key }) => (day?.[key] ?? null) !== null,
   ).length;
@@ -361,9 +367,142 @@ function TodayPage() {
                 )}
               </div>
             </div>
+            {data && (
+              <StreaksSection history={history} today={today} selected={selected} />
+            )}
           </div>
         </div>
       </fieldset>
+    </div>
+  );
+}
+
+const STRIP_DAYS = 60;
+
+const prayerStripTones = {
+  ontime: "positive",
+  qada: "warning",
+  missed: "negative",
+} satisfies Record<Exclude<PrayerStatus, null>, StripTone>;
+
+const stripTones: Record<StripTone, { className: string; description: string }> = {
+  positive: { className: "bg-positive", description: "done" },
+  partial: { className: "bg-positive/40", description: "partly done" },
+  warning: { className: "bg-warning", description: "qada" },
+  negative: { className: "bg-negative", description: "missed" },
+  empty: { className: "bg-track", description: "not done" },
+};
+
+const prayerStripWords: Partial<Record<StripTone, string>> = {
+  positive: "on time",
+  empty: "not logged",
+};
+
+const stripDate = new Intl.DateTimeFormat("en-GB", {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+  timeZone: "UTC",
+});
+
+function nightStripTone(day: NasrDay | undefined): StripTone {
+  const parts = [day?.night_ayat_kursi, day?.night_baqarah, day?.night_three_suras];
+  if (parts.every(Boolean)) return "positive";
+  return parts.some(Boolean) ? "partial" : "empty";
+}
+
+function StreaksSection({
+  history,
+  today,
+  selected,
+}: {
+  history: NasrDay[];
+  today: string;
+  selected: string;
+}) {
+  return (
+    <section className="space-y-4" aria-labelledby="nasr-streaks-title">
+      <h2 id="nasr-streaks-title" className="section-title">Streaks</h2>
+      <div className="card p-5">
+        <p className="section-label">Salah</p>
+        {prayers.map(({ key, label }) => (
+          <StreakRow
+            key={key}
+            label={key === "dhuhr" ? middayPrayerLabel(selected) : label}
+            selected={selected}
+            streak={prayerOnTimeStreak(history, key, today)}
+            marks={rowStrip(history, today, STRIP_DAYS, (day) => {
+              const status = day?.[key];
+              return status ? prayerStripTones[status] : "empty";
+            })}
+            words={prayerStripWords}
+          />
+        ))}
+        <div className="my-4 h-px bg-border" />
+        <p className="section-label">Daily practices</p>
+        {boolItems.map(({ key, itemKey }) => (
+          <StreakRow
+            key={key}
+            label={NASR_GUIDES[itemKey].title}
+            selected={selected}
+            streak={openDayStreak(history, today, (day) => day[key])}
+            marks={rowStrip(history, today, STRIP_DAYS, (day) =>
+              day?.[key] ? "positive" : "empty",
+            )}
+          />
+        ))}
+        <StreakRow
+          label={NASR_GUIDES.night_ayat.title}
+          selected={selected}
+          streak={openDayStreak(history, today, (day) => nightStripTone(day) === "positive")}
+          marks={rowStrip(history, today, STRIP_DAYS, nightStripTone)}
+        />
+      </div>
+    </section>
+  );
+}
+
+function StreakRow({
+  label,
+  selected,
+  streak: { current, longest },
+  marks,
+  words,
+}: {
+  label: string;
+  selected: string;
+  streak: StreakResult;
+  marks: ReturnType<typeof rowStrip>;
+  words?: Partial<Record<StripTone, string>>;
+}) {
+  return (
+    <div className="grid grid-cols-[6.5rem_minmax(0,1fr)_1.75rem] items-center gap-2 py-1">
+      <span className="truncate text-xs text-muted-foreground">{label}</span>
+      <div
+        className="flex min-w-0 justify-end gap-0.5 overflow-hidden py-1 pr-[3px]"
+        role="img"
+        aria-label={`${label}: ${current}-day streak, best ${longest}`}
+      >
+        {marks.map(({ date, tone }) => {
+          const dayLabel = stripDate.format(new Date(`${date}T12:00:00Z`)).replace(",", "");
+          const { className, description } = stripTones[tone];
+          return (
+            <span
+              key={date}
+              aria-hidden
+              title={`${dayLabel} — ${words?.[tone] ?? description}`}
+              className={`h-4 w-1.5 shrink-0 rounded-[2px] ${className} ${date === selected ? "outline-2 outline-offset-1 outline-primary" : ""}`}
+            />
+          );
+        })}
+      </div>
+      <span
+        aria-hidden
+        title={`Current streak ${current} ${current === 1 ? "day" : "days"} · best ${longest}`}
+        className={`text-right font-mono text-xs tabular-nums ${current > 0 ? "text-positive" : "text-muted-foreground"}`}
+      >
+        {current}
+      </span>
     </div>
   );
 }

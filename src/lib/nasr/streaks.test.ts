@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { NasrDay } from "./schemas";
-import { computeStreak, fajrOnTimeStreak, practiceStreaks } from "./streaks";
+import {
+  computeStreak,
+  fajrOnTimeStreak,
+  openDayStreak,
+  practiceStreaks,
+  prayerOnTimeStreak,
+} from "./streaks";
 import { emptyDay } from "./schemas";
 
 function makeDay(
@@ -77,6 +83,74 @@ describe("fajrOnTimeStreak", () => {
     const days = [makeDay("2025-01-09", "qada"), makeDay("2025-01-10", "qada")];
     expect(fajrOnTimeStreak(days, "2025-01-10").current).toBe(0);
   });
+  it("keeps the streak when today is logged before Fajr", () => {
+    const days = [
+      makeDay("2025-01-08", "ontime"),
+      makeDay("2025-01-09", "ontime"),
+      { ...makeDay("2025-01-10"), istighfar_count: 33 },
+    ];
+    expect(fajrOnTimeStreak(days, "2025-01-10")).toEqual({
+      current: 2,
+      longest: 2,
+    });
+  });
+});
+
+describe("openDayStreak", () => {
+  const today = "2025-01-10";
+  const onTime = (day: NasrDay) => day.fajr === "ontime";
+  const run = [makeDay("2025-01-08", "ontime"), makeDay("2025-01-09", "ontime")];
+
+  it("keeps yesterday's streak while today is undone", () => {
+    expect(openDayStreak([...run, makeDay(today)], today, onTime)).toEqual({
+      current: 2,
+      longest: 2,
+    });
+  });
+
+  it("extends the streak once today is done", () => {
+    const days = [...run, makeDay(today, "ontime")];
+    expect(openDayStreak(days, today, onTime)).toEqual({ current: 3, longest: 3 });
+  });
+
+  it("breaks the streak across a missing day", () => {
+    const days = [...run, makeDay("2025-01-11", "ontime")];
+    expect(openDayStreak(days, "2025-01-11", onTime)).toEqual({
+      current: 1,
+      longest: 2,
+    });
+  });
+});
+
+describe("prayerOnTimeStreak", () => {
+  const today = "2025-01-10";
+  const run = [makeDay("2025-01-08", "ontime"), makeDay("2025-01-09", "ontime")];
+
+  it("keeps yesterday's streak while today's prayer is unlogged", () => {
+    expect(prayerOnTimeStreak([...run, makeDay(today)], "fajr", today)).toEqual({
+      current: 2,
+      longest: 2,
+    });
+  });
+
+  it("extends the streak when today's prayer is on time", () => {
+    const days = [...run, makeDay(today, "ontime")];
+    expect(prayerOnTimeStreak(days, "fajr", today)).toEqual({
+      current: 3,
+      longest: 3,
+    });
+  });
+
+  it.each(["qada", "missed"] as const)(
+    "breaks the streak when today's prayer is logged %s",
+    (status) => {
+      const days = [...run, makeDay(today, status)];
+      expect(prayerOnTimeStreak(days, "fajr", today)).toEqual({
+        current: 0,
+        longest: 2,
+      });
+    },
+  );
 });
 
 describe("practiceStreaks", () => {

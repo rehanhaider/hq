@@ -10,6 +10,7 @@ import {
   markLabel,
   nasrStatus,
   practiceProgress,
+  rowStrip,
   unloggedDays,
   windowStrip,
   windowSummary,
@@ -195,6 +196,25 @@ describe("windowSummary with a newly logged day", () => {
       "2026-09-09",
       "2026-09-10",
     ]);
+  });
+});
+
+describe("rowStrip", () => {
+  it("passes logged rows and undefined gaps in calendar order, ending today", () => {
+    const today = "2026-09-04";
+    const first = makeDay("2026-09-02", { morning_adhkar: true });
+    const last = makeDay(today);
+    const seen: Array<NasrDay | undefined> = [];
+    const marks = rowStrip([last, first], today, 3, (day) => {
+      seen.push(day);
+      return day?.morning_adhkar ? "positive" : "empty";
+    });
+    expect(marks).toEqual([
+      { date: "2026-09-02", tone: "positive" },
+      { date: "2026-09-03", tone: "empty" },
+      { date: today, tone: "empty" },
+    ]);
+    expect(seen).toEqual([first, undefined, last]);
   });
 });
 

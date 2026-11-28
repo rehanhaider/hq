@@ -55,7 +55,7 @@ export function fajrOnTimeStreak(
   days: Pick<NasrDay, "date" | "fajr">[],
   today: string,
 ): StreakResult {
-  return computeStreak(days, (d) => d.fajr === "ontime", today);
+  return prayerOnTimeStreak(days, "fajr", today);
 }
 
 export function prayerStreak(
@@ -74,6 +74,22 @@ export function prayerStreak(
   );
 }
 
+/**
+ * A prayer's on-time streak on Today. Today stays open only while the prayer
+ * is unlogged: logging it qada or missed breaks the streak at once.
+ */
+export function prayerOnTimeStreak<P extends Prayer>(
+  days: Pick<NasrDay, "date" | P>[],
+  prayer: P,
+  today: string,
+): StreakResult {
+  return computeStreak(
+    days.filter((day) => day.date !== today || day[prayer] !== null),
+    (day) => day[prayer] === "ontime",
+    today,
+  );
+}
+
 export interface PracticeStreaks {
   morning_adhkar: StreakResult;
   evening_adhkar: StreakResult;
@@ -87,30 +103,37 @@ type PracticeDay = Pick<
 >;
 
 /**
+ * Today is still open, so it counts once it is done and never breaks the
+ * streak before then: ticking the morning set must not zero the evening one.
+ */
+export function openDayStreak<TDay extends Pick<NasrDay, "date">>(
+  days: TDay[],
+  today: string,
+  done: (day: TDay) => boolean,
+): StreakResult {
+  return computeStreak(
+    days.filter((day) => day.date !== today || done(day)),
+    done,
+    today,
+  );
+}
+
+/**
  * The adhkar and dua streaks Today shows. Morning and evening count a day once
  * every item in the set is ticked, which is when the set reads as complete. A
  * dua is one item, so its own tick is the whole day.
- *
- * Today is still open, so it counts once it is ticked and never breaks the
- * streak before then: ticking the morning set must not zero the evening one.
  */
 export function practiceStreaks(
   days: PracticeDay[],
   today: string,
 ): PracticeStreaks {
-  const streak = (done: (day: PracticeDay) => boolean) =>
-    computeStreak(
-      days.filter((day) => day.date !== today || done(day)),
-      done,
-      today,
-    );
   return {
-    morning_adhkar: streak((d) => d.morning_adhkar),
-    evening_adhkar: streak((d) => d.evening_adhkar),
+    morning_adhkar: openDayStreak(days, today, (d) => d.morning_adhkar),
+    evening_adhkar: openDayStreak(days, today, (d) => d.evening_adhkar),
     duas: Object.fromEntries(
       adhkarItemIds("daily_duas").map((id) => [
         id,
-        streak((d) => d.adhkar_ticks.includes(id)),
+        openDayStreak(days, today, (d) => d.adhkar_ticks.includes(id)),
       ]),
     ),
   };
