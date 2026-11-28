@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { NasrDay } from "./schemas";
-import { computeStreak, fajrOnTimeStreak, practiceStreaks } from "./streaks";
+import { computeStreak, fajrOnTimeStreak, openDayStreak, practiceStreaks } from "./streaks";
 import { emptyDay } from "./schemas";
 
 function makeDay(
@@ -76,6 +76,32 @@ describe("fajrOnTimeStreak", () => {
   it("qada does not count for on-time streak", () => {
     const days = [makeDay("2025-01-09", "qada"), makeDay("2025-01-10", "qada")];
     expect(fajrOnTimeStreak(days, "2025-01-10").current).toBe(0);
+  });
+});
+
+describe("openDayStreak", () => {
+  const today = "2025-01-10";
+  const onTime = (day: NasrDay) => day.fajr === "ontime";
+  const run = [makeDay("2025-01-08", "ontime"), makeDay("2025-01-09", "ontime")];
+
+  it("keeps yesterday's streak while today is undone", () => {
+    expect(openDayStreak([...run, makeDay(today)], today, onTime)).toEqual({
+      current: 2,
+      longest: 2,
+    });
+  });
+
+  it("extends the streak once today is done", () => {
+    const days = [...run, makeDay(today, "ontime")];
+    expect(openDayStreak(days, today, onTime)).toEqual({ current: 3, longest: 3 });
+  });
+
+  it("breaks the streak across a missing day", () => {
+    const days = [...run, makeDay("2025-01-11", "ontime")];
+    expect(openDayStreak(days, "2025-01-11", onTime)).toEqual({
+      current: 1,
+      longest: 2,
+    });
   });
 });
 

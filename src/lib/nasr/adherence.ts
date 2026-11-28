@@ -190,6 +190,25 @@ export type DayMark = {
   today: boolean;
 };
 
+export type StripTone = "positive" | "partial" | "warning" | "negative" | "empty";
+
+/**
+ * One row's run of days on Today, oldest first and today last, with `tone`
+ * deciding each day's colour. A date with no row reaches `tone` as undefined.
+ */
+export function rowStrip(
+  days: NasrDay[],
+  today: string,
+  length: number,
+  tone: (day: NasrDay | undefined) => StripTone,
+): Array<{ date: string; tone: StripTone }> {
+  const byDate = new Map(days.map((day) => [day.date, day]));
+  return windowDates(today, length).map((date) => ({
+    date,
+    tone: tone(byDate.get(date)),
+  }));
+}
+
 /**
  * One mark per day of the rolling window, today last. It is the window
  * adherence draws from, though adherence scores only the logged days, and it
