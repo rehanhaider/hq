@@ -40,7 +40,6 @@ import {
   type NasrContent,
   type NasrContentItemKey,
   type NasrDay,
-  type PracticeStreaks,
   type PrayerStatus,
   type StreakResult,
   type StripTone,
@@ -285,14 +284,6 @@ function TodayPage() {
                   Open a row for the recitation
                 </span>
               </div>
-              {data && (
-                <StreakSummary
-                  streaks={data.practiceStreaks}
-                  duas={data.content.filter(
-                    (item) => item.item_key === "daily_duas",
-                  )}
-                />
-              )}
               <div className="list">
                 {boolItems.map(({ key, itemKey, itemized }) => (
                   <PracticeDisclosure
@@ -349,24 +340,6 @@ function TodayPage() {
                 onStep={stepIstighfar}
               />
             </section>
-            <div className="list">
-              <div className="list-row">
-                <span className="section-label">Fajr streak</span>
-                {data?.fajrStreak.current ? (
-                  <span className="text-2xl font-semibold tabular-nums">
-                    {data.fajrStreak.current}
-                    <span className="text-sm font-normal text-muted-foreground">
-                      {" "}
-                      days
-                    </span>
-                  </span>
-                ) : (
-                  <span className="text-sm text-muted-foreground">
-                    No streak yet
-                  </span>
-                )}
-              </div>
-            </div>
             {data && (
               <StreaksSection history={history} today={today} selected={selected} />
             )}
@@ -504,42 +477,6 @@ function StreakRow({
         {current}
       </span>
     </div>
-  );
-}
-
-/**
- * The streak figures above the practice rows: morning, evening, then each
- * daily dua by name. The rows and guide entries below repeat their own.
- */
-function StreakSummary({
-  streaks,
-  duas,
-}: {
-  streaks: PracticeStreaks;
-  duas: NasrContent[];
-}) {
-  const rows = [
-    { id: "morning_adhkar", label: "Morning adhkar", streak: streaks.morning_adhkar },
-    { id: "evening_adhkar", label: "Evening adhkar", streak: streaks.evening_adhkar },
-    ...duas.flatMap((dua) => {
-      const streak = streaks.duas[dua.id];
-      return streak ? [{ id: dua.id, label: dua.title, streak }] : [];
-    }),
-  ];
-  return (
-    <dl aria-label="Streaks" className="flex flex-wrap gap-x-8 gap-y-3">
-      {rows.map(({ id, label, streak }) => (
-        <div key={id} className="min-w-0">
-          <dt className="text-xs text-muted-foreground">{label}</dt>
-          <dd className="mt-1 text-sm font-medium tabular-nums">
-            {streak.current} {streak.current === 1 ? "day" : "days"}
-            <span className="ml-1.5 font-normal text-muted-foreground">
-              best {streak.longest}
-            </span>
-          </dd>
-        </div>
-      ))}
-    </dl>
   );
 }
 
