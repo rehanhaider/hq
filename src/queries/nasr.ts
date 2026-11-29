@@ -218,18 +218,24 @@ export function currentNasrDay(
 
 /**
  * The day list Today's streaks draw from: the summary's days, with each day
- * whose own cache is newer than the summary, or that has unsaved writes, in
- * place of its row and with those writes applied. A day left while it saves
- * keeps what was tapped, both while its writes queue and after they save but
- * before the summary refetches.
+ * whose own cache is newer than the summary, or that has unsaved writes or
+ * Istighfar taps, in place of its row and with those applied. A day left
+ * while it saves keeps what was tapped, both while its writes queue and after
+ * they save but before the summary refetches.
  */
 export function liveNasrDays(client: QueryClient): NasrDay[] {
   const summary = client.getQueryState(nasrQuery.queryKey);
-  const writes = client
-    .getMutationCache()
+  const cache = client.getMutationCache();
+  const writes = cache
     .findAll(pendingDayWriteFilters)
     .map((mutation) => mutation.state.variables as DayWrite | undefined);
-  const pending = new Set(writes.flatMap((write) => (write ? [write.data.date] : [])));
+  const saves = cache
+    .findAll(pendingIstighfarFilters)
+    .map((mutation) => mutation.state.variables as IstighfarSave | undefined);
+  const pending = new Set([
+    ...writes.flatMap((write) => (write ? [write.data.date] : [])),
+    ...saves.flatMap((save) => (save ? [save.date] : [])),
+  ]);
   const rows = new Map((summary?.data?.days ?? []).map((day) => [day.date, day]));
   for (const query of client.getQueryCache().findAll({ queryKey: ["nasr", "day"] })) {
     const cached = query.state.data as NasrDay | undefined;
@@ -237,8 +243,14 @@ export function liveNasrDays(client: QueryClient): NasrDay[] {
     if (
       pending.has(cached.date) ||
       query.state.dataUpdatedAt > (summary?.dataUpdatedAt ?? 0)
-    )
-      rows.set(cached.date, withDayWrites(cached, writes));
+    ) {
+      const live = withDayWrites(cached, writes);
+      rows.set(cached.date, {
+        ...live,
+        istighfar_count:
+          latestIstighfarCount(saves, cached.date) ?? live.istighfar_count,
+      });
+    }
   }
   return [...rows.values()].sort((a, b) => a.date.localeCompare(b.date));
 }

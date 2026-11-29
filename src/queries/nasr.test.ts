@@ -240,6 +240,20 @@ describe("liveNasrDays", () => {
     expect(left().adhkar_ticks).toEqual([first, second]);
   });
 
+  it("keeps a left day's queued Istighfar taps over a newer summary", async () => {
+    const { client, tap, answer } = setup();
+    tap(dayBefore, 1);
+    tap(dayBefore, 1);
+    tap(dayBefore, 1);
+    summarize(client, [emptyDay(dayBefore), emptyDay(date)], Date.now() + 60_000);
+    const left = () => liveNasrDays(client).find((day) => day.date === dayBefore)!;
+    expect(left().istighfar_count).toBe(3);
+    await answer(1);
+    expect(left().istighfar_count).toBe(3);
+    // The cached day itself is left as the server sent it.
+    expect(client.getQueryData<NasrDay>(nasrKeys.day(dayBefore))!.istighfar_count).toBe(1);
+  });
+
   it("keeps a left day's saved taps until the summary refetches", async () => {
     const { client, tick, answer } = setup();
     const [first, second] = adhkarItemIds("morning_adhkar");

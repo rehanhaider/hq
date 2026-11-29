@@ -378,7 +378,12 @@ function TodayPage() {
               />
             </section>
             {data && (
-              <StreaksSection history={history} today={today} selected={selected} />
+              <StreaksSection
+                history={history}
+                today={today}
+                selected={selected}
+                istighfarTarget={data.settings.istighfar_target}
+              />
             )}
           </div>
         </div>
@@ -421,14 +426,23 @@ function nightStripTone(day: NasrDay | undefined): StripTone {
   return parts.some(Boolean) ? "partial" : "empty";
 }
 
+/** A day's Istighfar counts once it reaches the target, as adherence does. */
+function istighfarStripTone(day: NasrDay | undefined, target: number): StripTone {
+  const count = day?.istighfar_count ?? 0;
+  if (count >= target) return "positive";
+  return count > 0 ? "partial" : "empty";
+}
+
 function StreaksSection({
   history,
   today,
   selected,
+  istighfarTarget,
 }: {
   history: NasrDay[];
   today: string;
   selected: string;
+  istighfarTarget: number;
 }) {
   return (
     <section className="space-y-4" aria-labelledby="nasr-streaks-title">
@@ -466,6 +480,18 @@ function StreaksSection({
           selected={selected}
           streak={openDayStreak(history, today, (day) => nightStripTone(day) === "positive")}
           marks={rowStrip(history, today, STRIP_DAYS, nightStripTone)}
+        />
+        <StreakRow
+          label={NASR_GUIDES.istighfar.title}
+          selected={selected}
+          streak={openDayStreak(
+            history,
+            today,
+            (day) => istighfarStripTone(day, istighfarTarget) === "positive",
+          )}
+          marks={rowStrip(history, today, STRIP_DAYS, (day) =>
+            istighfarStripTone(day, istighfarTarget),
+          )}
         />
       </div>
     </section>
