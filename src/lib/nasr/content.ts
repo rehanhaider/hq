@@ -171,6 +171,10 @@ export const NASR_CONTENT: readonly NasrContent[] = [
     arabic: 'أَعُوذُ بِاللَّهِ مِنْ جَهْدِ الْبَلَاءِ، وَدَرَكِ الشَّقَاءِ، وَسُوءِ الْقَضَاءِ، وَشَمَاتَةِ الْأَعْدَاءِ', transliteration: "A'udhu billahi min jahdil-bala', wa darakish-shaqa', wa su'il-qada', wa shamatatil-a'da'.", meaning: 'I seek refuge in Allah from the hardship of severe trial, from being overtaken by misfortune, from an evil decree, and from the gloating of enemies.', note: null,
   },
   {
+    id: 'dua-work', item_key: 'daily_duas', title: 'Refuge from poverty and injustice', repetitions: 'Once', sort_order: 20, grade: 'sahih', reference: 'Abu Hurayra — Abu Dawud 1544.',
+    arabic: 'اللَّهُمَّ إِنِّي أَعُوذُ بِكَ مِنَ الْفَقْرِ وَالْقِلَّةِ وَالذِّلَّةِ، وَأَعُوذُ بِكَ مِنْ أَنْ أَظْلِمَ أَوْ أُظْلَمَ', transliteration: "Allahumma inni a'udhu bika minal-faqri wal-qillati wadh-dhillati, wa a'udhu bika min an azlima aw uzlam.", meaning: 'O Allah, I seek refuge in You from poverty, scarcity and humiliation, and I seek refuge in You from wronging others or being wronged.', note: 'Read each morning before going to work. The narration sets no time for it.',
+  },
+  {
     id: 'istighfar-short', item_key: 'istighfar', title: 'Istighfar', repetitions: 'Target: 100 a day', sort_order: 10, grade: 'sahih', reference: 'Sahih Muslim 2702; Sahih al-Bukhari 6307; Abu Dawud 1516.', arabic: 'أَسْتَغْفِرُ اللَّهَ', transliteration: 'Astaghfirullah.', meaning: "I seek Allah's forgiveness.", note: 'Split the count across the day and use the counter rather than estimating.',
   },
   {

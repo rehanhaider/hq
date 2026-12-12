@@ -56,6 +56,14 @@ describe("nasr content reference", () => {
       expect(optionalItemIds(key)).toEqual([]);
     expect(NASR_GUIDES.ruqyah.optional).toBeDefined();
   });
+  it("lists the dua read before work after the refuge from calamity", () => {
+    expect(adhkarItemIds("daily_duas")).toEqual(["dua-calamity", "dua-work"]);
+    const dua = NASR_CONTENT.find((item) => item.id === "dua-work")!;
+    expect(dua.reference).toBe("Abu Hurayra — Abu Dawud 1544.");
+    expect(dua.grade).toBe("sahih");
+    expect(dua.repetitions).toBe("Once");
+    expect(dua.note).toContain("before going to work");
+  });
   it("holds every verse of each sihr passage", () => {
     const verses = (id: string) =>
       NASR_CONTENT.find((item) => item.id === id)?.arabic?.split(" ۝ ").length;

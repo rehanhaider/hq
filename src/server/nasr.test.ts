@@ -88,9 +88,47 @@ describe("nasr store", () => {
     store.close();
     store = new NasrStore(path);
     expect(store.day("2026-01-01").ruqyah).toBe(true);
-    const [id] = adhkarItemIds("daily_duas");
-    const day = store.setAdhkarItem({ date: "2026-01-01", item_id: id!, done: true });
+    const ids = adhkarItemIds("daily_duas");
+    expect(ids).toHaveLength(2);
+    const [first, second] = ids;
+    const partial = store.setAdhkarItem({
+      date: "2026-01-01",
+      item_id: first!,
+      done: true,
+    });
+    expect(partial.daily_duas).toBe(false);
+    const day = store.setAdhkarItem({
+      date: "2026-01-01",
+      item_id: second!,
+      done: true,
+    });
     expect(day.daily_duas).toBe(true);
+  });
+  it("does not read a dua added to the guide later as done on a completed day", () => {
+    store = new NasrStore(":memory:");
+    const [first, second] = adhkarItemIds("daily_duas");
+    // The day as it was saved while the guide held only the first dua.
+    store.db
+      .prepare("INSERT INTO nasr_days (date, daily_duas) VALUES (?, 1)")
+      .run("2026-01-01");
+    store.db
+      .prepare(
+        "INSERT INTO nasr_adhkar_ticks (date, practice, item_id) VALUES (?, ?, ?)",
+      )
+      .run("2026-01-01", "daily_duas", first!);
+    expect(store.day("2026-01-01").daily_duas).toBe(true);
+    expect(store.day("2026-01-01").adhkar_ticks).toEqual([first]);
+    expect(store.days()[0]!.adhkar_ticks).toEqual([first]);
+    const logged = store.upsertDay({ date: "2026-01-01", fajr: "ontime" });
+    expect(logged.daily_duas).toBe(true);
+    expect(logged.adhkar_ticks).toEqual([first]);
+    const ticked = store.setAdhkarItem({
+      date: "2026-01-01",
+      item_id: second!,
+      done: true,
+    });
+    expect(ticked.daily_duas).toBe(true);
+    expect(ticked.adhkar_ticks).toEqual([first, second]);
   });
   it("expands a legacy completed day and can untick one item", () => {
     store = new NasrStore(":memory:");
