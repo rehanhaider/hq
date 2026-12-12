@@ -200,14 +200,16 @@ describe("practiceStreaks", () => {
   it("gives each daily dua its own streak from its own tick", () => {
     const days = [
       adhkarDay("2025-01-09", { adhkar_ticks: ["dua-calamity"] }),
-      adhkarDay("2025-01-10", { adhkar_ticks: ["dua-calamity"] }),
+      adhkarDay("2025-01-10", { adhkar_ticks: ["dua-calamity", "dua-work"] }),
     ];
     const streaks = practiceStreaks(days, "2025-01-10");
     expect(streaks.duas).toEqual({
       "dua-calamity": { current: 2, longest: 2 },
+      "dua-work": { current: 1, longest: 1 },
     });
     expect(practiceStreaks([], "2025-01-10").duas).toEqual({
       "dua-calamity": { current: 0, longest: 0 },
+      "dua-work": { current: 0, longest: 0 },
     });
   });
 });

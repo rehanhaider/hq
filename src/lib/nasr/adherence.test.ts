@@ -493,7 +493,7 @@ describe("practiceProgress", () => {
         label: "Daily duas",
         complete: false,
         done: 0,
-        total: 1,
+        total: 2,
       },
     ]);
   });

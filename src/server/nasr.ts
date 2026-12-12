@@ -104,12 +104,19 @@ function normalizeDay(row: DayRow | NasrDay, stored: Set<string>): NasrDay {
     night_three_suras: asBool(row.night_three_suras),
     ruqyah: asBool(row.ruqyah),
     daily_duas: asBool(row.daily_duas),
-    // Days logged before item ticks existed still show every item as done.
-    // Optional items are never implied by the row, only by their own tick.
-    adhkar_ticks: ADHKAR_KEYS.flatMap((key) => [
-      ...adhkarItemIds(key).filter((id) => asBool(row[key]) || stored.has(id)),
-      ...optionalItemIds(key).filter((id) => stored.has(id)),
-    ]),
+    // A day logged before item ticks existed stores none, so its row still
+    // shows every item as done. A day that stores ticks is read from them
+    // alone: an item added to the guide later is not done on it. Optional
+    // items are never implied by the row, only by their own tick.
+    adhkar_ticks: ADHKAR_KEYS.flatMap((key) => {
+      const required = adhkarItemIds(key);
+      const fromRow =
+        asBool(row[key]) && !required.some((id) => stored.has(id));
+      return [
+        ...required.filter((id) => fromRow || stored.has(id)),
+        ...optionalItemIds(key).filter((id) => stored.has(id)),
+      ];
+    }),
     istighfar_count: row.istighfar_count ?? 0,
     note: row.note ?? null,
   };
