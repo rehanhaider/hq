@@ -510,6 +510,10 @@ describe("contentSummary", () => {
     expect(summary.recent[0]).toMatchObject({
       title: "Crossover",
       type: "YouTube video, Blog post",
+      icons: [
+        { kind: "youtube", color: "red" },
+        { kind: "note", color: "blue" },
+      ],
     });
   });
 

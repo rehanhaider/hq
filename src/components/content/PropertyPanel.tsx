@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { Popover } from "@base-ui/react/popover";
 import { Check, CircleDashed, Plus, Shapes, Tag as TagIcon, X } from "lucide-react";
 import { cn } from "cn";
 import {
@@ -11,6 +12,13 @@ import {
 import { chipClass } from "./properties";
 import { SubpageTypeIcon } from "./PageTypeIcon";
 
+const PANEL = "mt-4 flex flex-wrap items-start gap-x-4 gap-y-1 border-b pb-3";
+
+/** A picker's accessible name: its label, then what it holds now. */
+function valueLabel(label: string, chosen: Property[]) {
+  return `${label}: ${chosen.map((property) => property.name).join(", ") || "none"}`;
+}
+
 export type PropertyPatch = {
   statusId?: string;
   typeIds?: string[];
@@ -19,10 +27,10 @@ export type PropertyPatch = {
 };
 
 /**
- * The page's properties, written into the document the way Notion does it: a
- * label column, a value that opens a picker in place, and nothing that looks
- * like a form. Every change is saved on its own, immediately, without touching
- * the document or its revision.
+ * The page's properties, in one line under the title that wraps when it has to:
+ * an icon for the label, a value that opens a picker in place, and nothing that
+ * looks like a form. Every change is saved on its own, immediately, without
+ * touching the document or its revision.
  */
 export function PropertyPanel({
   page,
@@ -54,18 +62,18 @@ export function PropertyPanel({
   // with a demo video — so the picker toggles, the way the page types do.
   if (isSubpage(page))
     return (
-      <dl className="mt-4 space-y-0.5">
+      <dl className={PANEL}>
         <Row icon={<Shapes />} label="Type">
           <Picker
             disabled={disabled}
-            label="Type"
+            label={valueLabel("Type", subpageTypes)}
             value={
               subpageTypes.length === 0 ? (
-                <Empty>Empty</Empty>
+                <Empty>Add type</Empty>
               ) : (
-                <span className="flex flex-wrap items-center gap-1.5">
+                <span className="flex min-w-0 flex-wrap items-center gap-1.5">
                   {subpageTypes.map((type) => (
-                    <span key={type.id} className="flex items-center gap-1.5">
+                    <span key={type.id} className="flex min-w-0 items-center gap-1.5">
                       <SubpageTypeIcon
                         subpageTypeIds={[type.id]}
                         subpageTypes={properties.subpageTypes}
@@ -111,7 +119,7 @@ export function PropertyPanel({
                 {page.subpageTypeIds.length > 0 && (
                   <button
                     type="button"
-                    className="flex min-h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-sm text-muted-foreground hover:bg-muted"
+                    className="flex min-h-8 max-sm:min-h-11 w-full items-center gap-2 rounded-lg px-2 text-left text-sm text-muted-foreground hover:bg-muted"
                     onClick={() => {
                       onChange({ subpageTypeIds: [] });
                       close();
@@ -138,12 +146,12 @@ export function PropertyPanel({
     );
 
   return (
-    <dl className="mt-4 space-y-0.5">
+    <dl className={PANEL}>
       <Row icon={<CircleDashed />} label="Status">
         <Picker
           disabled={disabled}
-          label="Status"
-          value={status ? <Pill property={status} /> : <Empty>Empty</Empty>}
+          label={valueLabel("Status", status ? [status] : [])}
+          value={status ? <Pill property={status} /> : <Empty>Set status</Empty>}
         >
           {(close) =>
             properties.statuses.map((option) => (
@@ -163,12 +171,12 @@ export function PropertyPanel({
       <Row icon={<Shapes />} label="Type">
         <Picker
           disabled={disabled}
-          label="Type"
+          label={valueLabel("Type", types)}
           value={
             types.length === 0 ? (
-              <Empty>Empty</Empty>
+              <Empty>Add type</Empty>
             ) : (
-              <span className="flex flex-wrap items-center gap-1">
+              <span className="flex min-w-0 flex-wrap items-center gap-1">
                 {types.map((type) => (
                   <Pill key={type.id} property={type} />
                 ))}
@@ -195,7 +203,7 @@ export function PropertyPanel({
               {page.typeIds.length > 0 && (
                 <button
                   type="button"
-                  className="flex min-h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-sm text-muted-foreground hover:bg-muted"
+                  className="flex min-h-8 max-sm:min-h-11 w-full items-center gap-2 rounded-lg px-2 text-left text-sm text-muted-foreground hover:bg-muted"
                   onClick={() => {
                     onChange({ typeIds: [] });
                     close();
@@ -232,10 +240,13 @@ function Row({
   children: ReactNode;
 }) {
   return (
-    <div className="grid items-start gap-1 sm:grid-cols-[9rem_minmax(0,1fr)] sm:gap-2">
-      <dt className="flex min-h-8 items-center gap-1.5 text-sm text-muted-foreground [&_svg]:size-3.5 [&_svg]:shrink-0">
+    <div className="flex max-w-full min-w-0 items-start">
+      <dt
+        title={label}
+        className="flex min-h-8 max-sm:min-h-11 shrink-0 items-center text-muted-foreground [&_svg]:size-3.5"
+      >
         {icon}
-        {label}
+        <span className="sr-only">{label}</span>
       </dt>
       <dd className="min-w-0">{children}</dd>
     </div>
@@ -274,7 +285,7 @@ function Option({
   return (
     <button
       type="button"
-      className="flex min-h-8 w-full items-center gap-2 rounded-lg px-2 text-left hover:bg-muted"
+      className="flex min-h-8 max-sm:min-h-11 w-full items-center gap-2 rounded-lg px-2 text-left hover:bg-muted"
       aria-pressed={selected}
       onClick={onSelect}
     >
@@ -285,66 +296,44 @@ function Option({
   );
 }
 
-/** A value that opens its options in place, and closes on Escape or outside click. */
+/**
+ * A value that opens its options beside it, and closes on Escape or an outside
+ * click. The options are portalled: the properties share a line, so a panel
+ * hung under one of them would run past the editor's clipped edge.
+ */
 function Picker({
   label,
   value,
   disabled,
   children,
-  trigger,
 }: {
   label: string;
-  value?: ReactNode;
+  value: ReactNode;
   disabled?: boolean;
   children: (close: () => void) => ReactNode;
-  trigger?: (open: () => void) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
-  const panel = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const first = panel.current?.querySelector<HTMLElement>("input, button");
-    first?.focus();
-  }, [open]);
 
   return (
-    <div className="relative">
-      {trigger ? (
-        trigger(() => setOpen(true))
-      ) : (
-        <button
-          type="button"
-          disabled={disabled}
-          aria-haspopup="listbox"
-          aria-expanded={open}
-          aria-label={label}
-          className="flex min-h-8 w-full items-center gap-1.5 rounded-md px-1.5 text-left transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-60"
-          onClick={() => setOpen(true)}
-        >
-          {value}
-        </button>
-      )}
-      {open && (
-        <>
-          <button
-            type="button"
-            aria-label={`Close ${label.toLowerCase()} options`}
-            className="fixed inset-0 z-30 cursor-default"
-            onClick={() => setOpen(false)}
-          />
-          <div
-            ref={panel}
-            className="absolute top-full left-0 z-40 mt-1 max-h-72 w-64 overflow-y-auto rounded-xl bg-popover p-1 ring-1 shadow-lg ring-foreground/10"
-            onKeyDown={(event) => {
-              if (event.key === "Escape") setOpen(false);
-            }}
+    <Popover.Root open={open} onOpenChange={setOpen}>
+      <Popover.Trigger
+        disabled={disabled}
+        aria-label={label}
+        className="flex min-h-8 max-sm:min-h-11 max-w-full items-center rounded-md px-1.5 py-1 text-left transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-60 aria-expanded:bg-muted"
+      >
+        {value}
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner className="z-50" align="start" sideOffset={4}>
+          <Popover.Popup
+            aria-label={label}
+            className="max-h-[min(18rem,var(--available-height))] w-64 max-w-(--available-width) overflow-y-auto rounded-xl bg-popover p-1 text-popover-foreground ring-1 shadow-lg ring-foreground/10 outline-none"
           >
             {children(() => setOpen(false))}
-          </div>
-        </>
-      )}
-    </div>
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
   );
 }
 
@@ -399,26 +388,22 @@ function TagPicker({
 
   return (
     <Picker
-      label="Tags"
+      label={valueLabel("Tags", tags)}
       disabled={disabled}
-      trigger={(open) => (
-        <button
-          type="button"
-          disabled={disabled}
-          aria-label="Tags"
-          className="flex min-h-8 w-full flex-wrap items-center gap-1 rounded-md px-1.5 py-1 text-left transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-60"
-          onClick={open}
-        >
-          {tags.length === 0 ? (
-            <Empty>Empty</Empty>
-          ) : (
-            tags.map((tag) => <Pill key={tag.id} property={tag} />)
-          )}
-        </button>
-      )}
+      value={
+        tags.length === 0 ? (
+          <Empty>Add tags</Empty>
+        ) : (
+          <span className="flex min-w-0 flex-wrap items-center gap-1">
+            {tags.map((tag) => (
+              <Pill key={tag.id} property={tag} />
+            ))}
+          </span>
+        )
+      }
     >
       {() => (
-        <div onClick={(event) => event.stopPropagation()}>
+        <>
           <input
             className="mb-1 h-8 w-full rounded-lg border border-input bg-transparent px-2 text-sm outline-none focus:border-ring"
             value={query}
@@ -443,7 +428,7 @@ function TagPicker({
           {term && !exact && (
             <button
               type="button"
-              className="flex min-h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-muted"
+              className="flex min-h-8 max-sm:min-h-11 w-full items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-muted"
               disabled={busy}
               onClick={() => void create()}
             >
@@ -456,7 +441,7 @@ function TagPicker({
               No tags yet. Type a name to create one.
             </p>
           )}
-        </div>
+        </>
       )}
     </Picker>
   );

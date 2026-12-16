@@ -1,3 +1,5 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import {
   ancestorIds,
@@ -8,6 +10,7 @@ import {
   expandAncestors,
   initialCollapsedPages,
   isInSubtree,
+  landingPages,
   pageRows,
   pageTree,
   readCollapsedPages,
@@ -15,10 +18,13 @@ import {
   toggleCollapsedPage,
   writeCollapsedPages,
 } from "./ContentWorkspace";
+import { ContentToolbar } from "./ContentToolbar";
 import {
   contentSearchSchema,
   filterPageSearchResults,
   type ContentPage,
+  type ContentProperties,
+  type ContentSearch,
 } from "@/lib/content";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -59,7 +65,7 @@ describe("Content page index context menu", () => {
     expect(source).toMatch(/onSetPinned=\{setPinned\}/);
     expect(source).toMatch(/setPagePinned\(\{ data: \{ id, pinned \} \}\)/);
     expect(source).toMatch(
-      /<Pin className="ml-auto size-3.5 shrink-0 text-muted-foreground" aria-hidden \/>/,
+      /<Pin className="mt-0.75 ml-auto size-3.5 shrink-0 text-muted-foreground" aria-hidden \/>/,
     );
     expect(source).toMatch(/<span className="sr-only">Pinned<\/span>/);
   });
@@ -87,7 +93,7 @@ describe("Content page index context menu", () => {
     expect(sortableReturn).toMatch(/\{\.\.\.\{ \[PAGE_ROW_ATTRIBUTE\]: page\.id \}\}/);
     // The marked row wraps the drag handle, and the subtree stays outside it.
     expect(sortableReturn).toMatch(
-      /<div ref=\{setActivatorNodeRef\} \{\.\.\.attributes\} \{\.\.\.listeners\}[^>]*>/,
+      /<div\s+ref=\{setActivatorNodeRef\}\s+\{\.\.\.\(sortable && !disabled \? attributes : \{\}\)\}\s+\{\.\.\.listeners\}[^>]*>/,
     );
     expect(sortableReturn.indexOf("PAGE_ROW_ATTRIBUTE")).toBeLessThan(
       sortableReturn.indexOf("setActivatorNodeRef"),
@@ -340,7 +346,7 @@ describe("Content property saves", () => {
 describe("Content page index icons", () => {
   it("draws every row from the list the page itself is typed by", () => {
     const row = source.slice(source.indexOf("function PageIndexLink"));
-    expect(row).toMatch(/<PageIcon page=\{page\} properties=\{properties\} \/>/);
+    expect(row).toMatch(/<PageIcon page=\{page\} properties=\{properties\}[^>]*\/>/);
     // The open page's icon follows the picker before the list is refetched.
     expect(source).toMatch(/subpageTypeIds: draft\.subpageTypeIds/);
   });
@@ -643,6 +649,17 @@ describe("Content page index collapse", () => {
     ...overrides,
   });
 
+  it("sorts within each group without disturbing pins, descendants or manual order", () => {
+    const pages = [
+      page("2"), page("1", { order: 1 }), page("9", { pinned: true }),
+      page("12", { parentId: id("1") }), page("11", { parentId: id("1"), order: 1 }),
+    ];
+    const titles = (rows: ReturnType<typeof pageRows>) => rows.map(({ page }) => page.title);
+    expect(titles(pageRows(pages, false, null, undefined, "title"))).toEqual(["9", "1", "11", "12", "2"]);
+    expect(titles(pageRows(pages, true, null, undefined, "title"))).toEqual(["9", "1", "11", "12", "2"]);
+    expect(titles(pageRows(pages, false))).toEqual(["9", "2", "1", "12", "11"]);
+  });
+
   it("folds one page's subtree out of the rows and unfolds it again", () => {
     const root = page("1");
     const child = page("11", { parentId: id("1"), order: 0 });
@@ -732,5 +749,133 @@ describe("Content page index collapse", () => {
     expect(source).toMatch(/readCollapsedPages\(storage\(\)\)/);
     expect(source).toMatch(/initialCollapsedPages\(hydrated, browserStorage\)/);
     expect(source).toMatch(/writeCollapsedPages\(collapsedIds, localStorage\)/);
+  });
+});
+
+describe("Content landing", () => {
+  const page = (id: string, overrides: Partial<ContentPage> = {}): ContentPage => ({
+    id,
+    title: id,
+    parentId: null,
+    order: 0,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+    deletedAt: null,
+    revision: 0,
+    preview: "",
+    statusId: null,
+    typeIds: [],
+    tagIds: [],
+    subpageTypeIds: [],
+    position: 0,
+    pinned: false,
+    ...overrides,
+  });
+  const on = (day: number) => `2026-02-${String(day).padStart(2, "0")}T00:00:00.000Z`;
+  const ids = (pages: ContentPage[]) => pages.map((entry) => entry.id);
+
+  it("lists pinned pages apart from the rest, each newest edit first", () => {
+    const { pinned, recent } = landingPages([
+      page("old", { updatedAt: on(1) }),
+      page("pin-old", { pinned: true, updatedAt: on(2) }),
+      page("new", { updatedAt: on(9) }),
+      page("pin-new", { pinned: true, updatedAt: on(3) }),
+    ]);
+    expect(ids(pinned)).toEqual(["pin-new", "pin-old"]);
+    expect(ids(recent)).toEqual(["new", "old"]);
+  });
+
+  it("caps recent pages but never hides a pinned one", () => {
+    const many = Array.from({ length: 8 }, (_, index) =>
+      page(`r${index}`, { updatedAt: on(index + 1) }),
+    );
+    const pins = many.map((entry) => ({ ...entry, id: `p${entry.id}`, pinned: true }));
+    const { pinned, recent } = landingPages([...many, ...pins]);
+    expect(ids(recent)).toEqual(["r7", "r6", "r5", "r4", "r3"]);
+    expect(pinned).toHaveLength(8);
+  });
+
+  it("leaves subpages to the page above them", () => {
+    const { pinned, recent } = landingPages([
+      page("root"),
+      page("child", { parentId: "root", updatedAt: on(9) }),
+      page("pinned-child", { parentId: "root", pinned: true }),
+    ]);
+    expect(ids(recent)).toEqual(["root"]);
+    expect(pinned).toEqual([]);
+  });
+
+  it("opens a page with the same plain link the index uses", () => {
+    const list = source.slice(
+      source.indexOf("function LandingList"),
+      source.indexOf("function PageIndexLink"),
+    );
+    expect(list).toMatch(/search=\{\(prev\) => \(\{ \.\.\.prev, page: page\.id \}\)\}/);
+    expect(list).toMatch(/<PageIcon page=\{page\} properties=\{properties\} \/>/);
+    expect(list).not.toMatch(/onClick/);
+    // It shows what the list shows, so archived pages stay hidden here too.
+    expect(source).toMatch(/propertyQuery\.data \? visiblePages : null/);
+  });
+});
+
+describe("Content list head", () => {
+  const properties: ContentProperties = {
+    statuses: [
+      { id: "s1", name: "Drafting", color: "blue", position: 0 },
+      { id: "s2", name: "Archived", color: "slate", position: 1 },
+    ],
+    types: [{ id: "t1", name: "YouTube", color: "red", position: 0 }],
+    tags: [{ id: "g1", name: "backups", color: "teal", position: 0 }],
+    subpageTypes: [],
+  };
+  const render = (search: ContentSearch, board = false) =>
+    renderToStaticMarkup(
+      createElement(ContentToolbar, { properties, search, board, onChange: () => {} }),
+    );
+
+  it("names the filters in force and only then offers Clear", () => {
+    const idle = render({});
+    expect(idle).toContain('aria-label="Filters"');
+    expect(idle).toContain('aria-label="Sort: Manual"');
+    expect(idle).not.toContain("Clear");
+    const active = render({ status: ["s1", "gone"], tag: ["g1"], archived: "show", sort: "title" });
+    // A deleted status filters nothing, so it is not counted.
+    expect(active).toContain('aria-label="Filters, 3 active"');
+    expect(active).toContain('aria-label="Sort: Title"');
+    expect(active).toContain("Clear");
+  });
+
+  it("leaves the board its own bar", () => {
+    const board = render({}, true);
+    for (const label of ["Status", "Type", "Tag", "Columns", "Sort: Manual"])
+      expect(board).toContain(label);
+    expect(board).not.toContain('aria-label="Filters"');
+  });
+
+  it("stays mounted while a search loads, so typing keeps its focus", () => {
+    const aside = source.slice(source.indexOf("<aside"), source.indexOf("</aside>"));
+    expect(aside.indexOf("<ContentToolbar")).toBeGreaterThan(0);
+    expect(aside.indexOf("<ContentToolbar")).toBeLessThan(aside.indexOf("list.isPending"));
+  });
+});
+
+describe("Content editor header", () => {
+  it("wraps the title without letting a line break into it", () => {
+    const field = source.slice(
+      source.indexOf("function PageTitleField"),
+      source.indexOf("function PagesLanding"),
+    );
+    expect(field).toMatch(/<textarea\s+aria-label="Page title"/);
+    expect(field).toMatch(/event\.key === "Enter"[^\n]*event\.preventDefault\(\)/);
+    expect(field).toMatch(/replace\(\/\[\\r\\n\]\+\/g, " "\)/);
+  });
+
+  it("pins the open page and keeps its cached detail in step", () => {
+    expect(source).toMatch(/onClick=\{\(\) => void setPinned\(draft\.id, !draft\.pinned\)\}/);
+    const pin = source.slice(
+      source.indexOf("const setPinned ="),
+      source.indexOf("const confirmIndexDelete"),
+    );
+    expect(pin).toMatch(/setQueryData<PageDetail \| null>\(contentKeys\.detail\(id\)/);
   });
 });
