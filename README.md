@@ -71,6 +71,17 @@ On a Raspberry Pi, install from the lockfile, build, and run the same production
 
 After pulling or editing the source, run `make deploy` (`scripts/deploy.sh`). It installs from the lockfile, rebuilds `dist/`, and restarts `hq.service`; the running app does not pick up changes until then.
 
+### Install as an app
+
+HQ installs as a standalone app on Android and on a Mac, but Chrome only offers that over HTTPS. On the Pi, `sudo tailscale serve --bg --https=8443 http://127.0.0.1:80` puts HQ at `https://<machine>.<tailnet>.ts.net:8443` for devices signed in to the same tailnet, and only those. `hq.local` keeps working over HTTP. HQ has no login, so never use `tailscale funnel`, which makes the address public.
+
+Open the HTTPS address on the device, then:
+
+- Android: Chrome's menu, Add to Home screen, Install.
+- Mac: the install icon in Chrome's address bar, or Safari's File menu, Add to Dock.
+
+There is no service worker and no offline mode; the installed app still needs to reach the Pi. Theme and sidebar choices are kept per address, so the HTTPS address starts with the defaults.
+
 ## Storage and import behavior
 
 - GitHub data lives in `data/activity.sqlite`, Nasr data lives in `data/nasr.sqlite`, Content data lives in `data/content.sqlite`, and Content's uploaded files live in `data/uploads/`. Override them with `HQ_DATABASE`, `HQ_NASR_DATABASE`, `HQ_CONTENT_DATABASE` (or the deprecated `HQ_NOTES_DATABASE`), and `HQ_UPLOADS_DIR`. GitHub organisation pictures are a re-fetchable cache in `data/avatars/` (`HQ_AVATARS_DIR`), refreshed weekly and left out of the backups. Database files and credentials are ignored by Git. On start, a `data/notes.sqlite` left by the old Notes module is renamed to `data/content.sqlite`, write-ahead log included, and the rename is logged once; the `notes` table becomes `pages` in place.
