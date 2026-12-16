@@ -9,14 +9,13 @@ export const Route = createFileRoute("/content")({
     ],
     views: ({ search, pathname }) => {
       const path = pathname.replace(/\/$/, "");
-      // Filters travel between views; the open page does not, because only
-      // Pages has one.
+      // Pages also returns to the list from the editor.
       const shared = { ...search, page: undefined };
       return [
         {
           label: "Pages",
           to: "/content",
-          search,
+          search: shared,
           active: path === "/content",
         },
         {

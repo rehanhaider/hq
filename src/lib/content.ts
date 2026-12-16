@@ -800,6 +800,7 @@ export type ContentSummary = {
     status: string | null;
     statusColor: PropertyColor | null;
     type: string | null;
+    icons: PageTypeIcon[];
   }[];
   /** When a page in flight was last edited or moved; null with no pages. */
   lastEditedAt: string | null;
@@ -868,6 +869,7 @@ export function contentSummary(
         status: status?.name ?? null,
         statusColor: status?.color ?? null,
         type: names.length ? names.join(", ") : null,
+        icons: pageTypeIcons(page.typeIds, properties.types),
       };
     });
   // Over every page in flight, not only the listed ones: with the pins

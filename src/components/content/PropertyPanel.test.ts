@@ -1,6 +1,10 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import type { ContentPage, ContentProperties } from "@/lib/content";
+import { PropertyPanel } from "./PropertyPanel";
 
 const source = readFileSync(
   fileURLToPath(new URL("./PropertyPanel.tsx", import.meta.url)),
@@ -60,5 +64,60 @@ describe("subpage properties", () => {
     expect(pagePanel).toMatch(/properties\.statuses\.map/);
     expect(pagePanel).toMatch(/properties\.types\.map/);
     expect(pagePanel).not.toMatch(/subpageTypeIds/);
+  });
+});
+
+describe("property line", () => {
+  const properties: ContentProperties = {
+    statuses: [{ id: "s1", name: "Drafting", color: "blue", position: 0 }],
+    types: [
+      { id: "t1", name: "YouTube", color: "red", position: 0 },
+      { id: "t2", name: "Stream", color: "violet", position: 1 },
+    ],
+    tags: [],
+    subpageTypes: [
+      { id: "m1", name: "GitHub", color: "slate", position: 0 },
+      { id: "m2", name: "Video", color: "pink", position: 1 },
+    ],
+  };
+  const page: ContentPage = {
+    id: "p",
+    title: "Page",
+    parentId: null,
+    order: 0,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+    deletedAt: null,
+    revision: 0,
+    preview: "",
+    statusId: "s1",
+    typeIds: ["t1", "t2"],
+    tagIds: [],
+    subpageTypeIds: [],
+    position: 0,
+    pinned: false,
+  };
+  const render = (overrides: Partial<ContentPage> = {}) =>
+    renderToStaticMarkup(
+      createElement(PropertyPanel, {
+        page: { ...page, ...overrides },
+        properties,
+        onChange: () => {},
+        onCreateTag: async () => null,
+      }),
+    );
+
+  it("names each picker by its label and everything it holds", () => {
+    const html = render();
+    expect(html).toContain('aria-label="Status: Drafting"');
+    expect(html).toContain('aria-label="Type: YouTube, Stream"');
+    expect(html).toContain('aria-label="Tags: none"');
+    expect(html).toContain("Add tags");
+  });
+
+  it("gives a subpage all its media types and no status", () => {
+    const html = render({ parentId: "root", statusId: null, subpageTypeIds: ["m1", "m2"] });
+    expect(html).toContain('aria-label="Type: GitHub, Video"');
+    expect(html).not.toContain("Status");
   });
 });

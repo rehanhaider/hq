@@ -9,6 +9,7 @@ import {
   subpageTypeIcons,
   type ContentPage,
   type ContentProperties,
+  type PageTypeIcon as TypeIcon,
   type PageTypeIconKind,
   type Property,
   type PropertyColor,
@@ -147,7 +148,18 @@ export function PageTypeIcon({
   size?: IconSize;
   className?: string;
 }) {
-  const icons = pageTypeIcons(typeIds, types);
+  return <PageTypeTiles icons={pageTypeIcons(typeIds, types)} size={size} className={className} />;
+}
+
+export function PageTypeTiles({
+  icons,
+  size = "list",
+  className,
+}: {
+  icons: TypeIcon[];
+  size?: IconSize;
+  className?: string;
+}) {
   return (
     <span
       aria-hidden

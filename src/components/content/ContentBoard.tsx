@@ -267,7 +267,7 @@ export function ContentBoard() {
   );
 
   return (
-    <section aria-label="Board" className="space-y-5">
+    <section aria-label="Board" className="space-y-2 sm:space-y-4">
       <ContentToolbar
         properties={properties}
         search={search}
@@ -302,11 +302,14 @@ export function ContentBoard() {
               setLocal(null);
             }}
           >
-            <div className="flex gap-3 overflow-x-auto pb-3">
-              {buckets.map((bucket) => (
+            <div className="flex gap-2 overflow-x-auto pb-3">
+              {buckets.map((bucket, index) => (
                 <Column
                   key={keyOf(bucket)}
                   bucket={bucket}
+                  // The preview moves pages between buckets. Hold the original
+                  // column widths until drop so targets stay under the pointer.
+                  compact={(dragged ? computed[index] : bucket)?.pages.length === 0}
                   properties={properties}
                   sortable={sort === "manual"}
                   // Nothing can be created without a status, so the
@@ -340,12 +343,14 @@ export function ContentBoard() {
 
 function Column({
   bucket,
+  compact,
   properties,
   sortable,
   onAdd,
   onOpen,
 }: {
   bucket: ContentGroupBucket;
+  compact: boolean;
   properties: ContentProperties;
   sortable: boolean;
   /** Absent on a column that cannot be created into. */
@@ -363,19 +368,34 @@ function Column({
   return (
     <section
       ref={setNodeRef}
-      className={`flex w-[17rem] shrink-0 flex-col rounded-xl border bg-card transition-colors ${
+      className={`flex shrink-0 flex-col rounded-xl border bg-card transition-colors ${
+        compact ? "w-40 sm:w-[clamp(7.125rem,8vw,9.5rem)]" : "w-[17rem]"
+      } ${
         isOver ? "border-primary/50 bg-accent/40" : ""
       }`}
       aria-label={bucket.label}
     >
-      <header className="flex items-center gap-2 px-3 py-2.5">
-        <Dot color={bucket.color} />
-        <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{bucket.label}</h2>
-        <span className="text-xs tabular-nums text-muted-foreground">
-          {bucket.pages.length}
-        </span>
+      <header className={`flex items-center gap-1 px-2 ${compact ? "sm:flex-col sm:items-stretch sm:gap-0 sm:pb-2" : ""}`}>
+        <div className={`flex min-h-11 min-w-0 flex-1 items-center ${compact ? "gap-1 sm:justify-between" : "gap-1.5 pl-1"}`}>
+          <Dot color={bucket.color} />
+          <h2 className="min-w-0 break-words text-[0.8125rem] font-semibold">{bucket.label}</h2>
+          <span className="text-xs tabular-nums text-muted-foreground">
+            {bucket.pages.length}
+          </span>
+        </div>
+        {onAdd && (
+          <Button
+            variant={compact ? "secondary" : "ghost"}
+            size="sm"
+            className="h-8 px-1.5 text-muted-foreground max-sm:size-11"
+            onClick={onAdd}
+            aria-label={`New page in ${bucket.label}`}
+          >
+            <Plus /><span className="hidden sm:inline">New</span>
+          </Button>
+        )}
       </header>
-      <div className="min-h-24 flex-1 space-y-2 px-2 pb-2">
+      <div className={`min-h-16 flex-1 space-y-2 px-2 pb-2 ${compact ? "invisible h-16 overflow-hidden" : ""}`}>
         <SortableContext
           // `boardCollision` finds a card's column by this id.
           id={keyOf(bucket)}
@@ -393,22 +413,7 @@ function Column({
             />
           ))}
         </SortableContext>
-        {bucket.pages.length === 0 && (
-          <p className="px-2 py-6 text-center text-xs text-muted-foreground">
-            Nothing here yet
-          </p>
-        )}
       </div>
-      {onAdd && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="m-2 mt-0 justify-start text-muted-foreground"
-          onClick={onAdd}
-        >
-          <Plus /> New
-        </Button>
-      )}
     </section>
   );
 }

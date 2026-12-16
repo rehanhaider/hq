@@ -6,20 +6,51 @@ const homePath = fileURLToPath(new URL("./index.tsx", import.meta.url));
 const source = readFileSync(homePath, "utf8");
 const nasr = source.slice(
   source.indexOf('aria-labelledby="nasr-heading"'),
+  source.indexOf('id="flight"'),
+);
+const flight = source.slice(
+  source.indexOf('aria-labelledby="flight-heading"'),
   source.indexOf("<WaitingCard"),
 );
 const work = source.slice(source.indexOf("function WaitingCard"));
-const footer = 'className="text-[0.8125rem] font-medium text-primary"';
+const headingLink = 'className={cn(PANEL_LINK, "ml-auto")}';
 
-describe("Home Nasr card footer", () => {
-  it("shows Open Nasr tracker at the bottom, matching the GitHub work footer", () => {
-    expect(nasr).toMatch(/to="\/nasr"/);
-    expect(nasr).toMatch(/Open Nasr tracker/);
-    expect(nasr).toContain(footer);
-    expect(work).toContain(footer);
-    expect(work).toMatch(/Open GitHub work/);
+describe("Home panels", () => {
+  it("runs Nasr, In flight, Waiting on you, then the week in code", () => {
+    const order = ['id="nasr"', 'id="flight"', "<WaitingCard />", 'id="code"'];
+    const found = order.map((part) => source.indexOf(part));
+    expect(found).not.toContain(-1);
+    expect(found).toEqual([...found].sort((a, b) => a - b));
   });
 
+  it("puts each panel's way out beside its heading", () => {
+    expect(nasr).toMatch(/to="\/nasr" className=\{cn\(PANEL_LINK, "ml-auto"\)\}>\s+Tracker/);
+    expect(nasr).not.toMatch(/Nasr Today/);
+    expect(flight).toMatch(/to="\/content\/board"/);
+    expect(flight).toContain(headingLink);
+    expect(work).toMatch(/to="\/github\/work"/);
+    expect(work).toContain(headingLink);
+  });
+
+  it("draws the bordered panels in dark, where a card has no border", () => {
+    expect(source).toMatch(/const PANEL =\s+"card [^"]*border-border/);
+    expect(source.match(/PANEL\b(?!_)/g)).toHaveLength(5);
+  });
+});
+
+describe("Home In flight", () => {
+  it("draws each page's own type glyph and lists every page it is given", () => {
+    expect(flight).toContain("<PageTypeTiles icons={page.icons}");
+    expect(flight).toMatch(/content\.recent\.map/);
+    expect(flight).not.toMatch(/max-lg:hidden/);
+  });
+
+  it("never holds Home up for the glyphs", () => {
+    expect(source).not.toMatch(/pagesQuery|contentPropertiesQuery/);
+  });
+});
+
+describe("Home Nasr card", () => {
   it("logs on time in one click and offers qada from the menu", () => {
     expect(source).toMatch(/const nextPrayer = prayers\.find/);
     expect(nasr).toMatch(/Log \$\{nextPrayer\[1\]\} as on time/);

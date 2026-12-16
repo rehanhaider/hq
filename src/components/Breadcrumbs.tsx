@@ -6,7 +6,6 @@ import {
   useMatches,
   type LinkProps,
 } from "@tanstack/react-router";
-import { ChevronDown } from "lucide-react";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -15,12 +14,10 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
-import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import {
   pagePath,
   trailFromMatches,
   type Crumb,
-  type ViewOption,
 } from "@/lib/breadcrumbs";
 import { displayPageTitle } from "@/lib/content";
 import { pagesQuery } from "@/queries/content";
@@ -52,68 +49,57 @@ function linkProps(target: { to: string; search?: Record<string, unknown> }) {
   return { to: target.to, search: target.search } as LinkProps;
 }
 
-function ViewSwitcher({ views }: { views: ViewOption[] }) {
-  const active = views.find((view) => view.active) ?? views[0];
-  if (!active) return null;
-  return (
-    <Menu>
-      <MenuTrigger className="inline-flex min-h-7 items-center gap-1 rounded-lg px-1.5 font-medium text-foreground transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 aria-expanded:bg-muted">
-        <span className="truncate">{active.label}</span>
-        <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
-      </MenuTrigger>
-      <MenuContent>
-        {views.map((view) => (
-          <MenuItem
-            key={`${view.to}-${view.label}`}
-            aria-current={view.active ? "page" : undefined}
-            render={<Link {...linkProps(view)} />}
-          >
-            {view.label}
-          </MenuItem>
-        ))}
-      </MenuContent>
-    </Menu>
-  );
-}
-
 export function Breadcrumbs() {
   const { crumbs, views, viewsAt } = useTrail();
-  // Each entry is a crumb, or the view switcher sitting where its module does.
-  const items: Array<Crumb | "views"> =
-    views.length > 0
-      ? [...crumbs.slice(0, viewsAt), "views", ...crumbs.slice(viewsAt)]
-      : crumbs;
+  const moduleName = crumbs[viewsAt - 1]?.label;
+  if (!moduleName) return <span className="section-title">Home</span>;
+  const path = crumbs.slice(viewsAt);
+  const wide = moduleName === "GitHub";
 
   return (
-    <Breadcrumb className="min-w-0 flex-1">
-      <BreadcrumbList className="flex-nowrap overflow-hidden">
-        {items.map((item, index) => {
-          const last = index === items.length - 1;
-          return (
-            <Fragment
-              key={item === "views" ? "views" : `${index}-${item.label}`}
-            >
-              {index > 0 && <BreadcrumbSeparator />}
-              <BreadcrumbItem className="min-w-0">
-                {item === "views" ? (
-                  <ViewSwitcher views={views} />
-                ) : last ? (
-                  <BreadcrumbPage className="truncate">
-                    {item.label}
-                  </BreadcrumbPage>
-                ) : (
-                  <BreadcrumbLink
-                    className="truncate"
-                    render={<Link {...linkProps({ ...item, to: item.to! })} />}
-                  >
-                    {item.label}
-                  </BreadcrumbLink>
-                )}
-              </BreadcrumbItem>
-            </Fragment>
-          );
-        })}
-      </BreadcrumbList>
-    </Breadcrumb>
+    <>
+      <span className={`section-title shrink-0 sm:border-r sm:pr-4 ${wide ? "" : "hidden sm:block"}`}>
+        {moduleName}
+      </span>
+      <nav
+        aria-label={`${moduleName} views`}
+        className={`flex items-stretch justify-between self-stretch text-xs font-medium sm:flex-none sm:gap-1 sm:text-[0.8125rem] ${wide ? "max-sm:order-last max-sm:w-full" : "min-w-0 flex-1"}`}
+      >
+        {views.map((view) => (
+          <Link
+            key={view.to}
+            {...linkProps(view)}
+            activeOptions={{ exact: true, includeSearch: false }}
+            aria-current={view.active ? "page" : undefined}
+            className="flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap px-0.5 text-muted-foreground hover:text-foreground focus-visible:-outline-offset-2 aria-[current=page]:font-semibold aria-[current=page]:text-primary aria-[current=page]:shadow-[inset_0_-2px_currentColor] sm:px-2"
+          >
+            {view.label}
+          </Link>
+        ))}
+      </nav>
+      {path.length > 1 && (
+        <Breadcrumb className="order-last min-w-0 basis-full overflow-x-auto lg:order-none lg:flex-1 lg:basis-0">
+          <BreadcrumbList className="py-0.5">
+            {path.map((item, index) => (
+              <Fragment key={index}>
+                {index > 0 && <BreadcrumbSeparator />}
+                <BreadcrumbItem className="min-w-16">
+                  {index === path.length - 1 ? (
+                    <BreadcrumbPage className="max-w-48 truncate">{item.label}</BreadcrumbPage>
+                  ) : (
+                    <BreadcrumbLink
+                      className="max-w-48 truncate"
+                      render={<Link {...linkProps({ ...item, to: item.to! })} />}
+                    >
+                      {item.label}
+                    </BreadcrumbLink>
+                  )}
+                </BreadcrumbItem>
+              </Fragment>
+            ))}
+          </BreadcrumbList>
+        </Breadcrumb>
+      )}
+    </>
   );
 }

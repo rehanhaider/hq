@@ -6,7 +6,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, ChevronUp, X } from "lucide-react";
 import {
   currentNasrDay,
   dayWriteFailure,
@@ -222,8 +222,8 @@ function TodayPage() {
     }));
   }
   return (
-    <div className="space-y-8">
-      <div className="flex min-h-10 items-center justify-between gap-2 sm:-ml-2.5 sm:justify-start">
+    <div className="@container space-y-4">
+      <div className="-ml-2 flex min-h-10 items-center gap-1">
         <Button
           variant="ghost"
           size="icon"
@@ -234,11 +234,6 @@ function TodayPage() {
         </Button>
         <p className="text-sm font-medium">
           {readableDate}
-          {!isToday && (
-            <span className="ml-2 font-normal text-muted-foreground">
-              Previous day
-            </span>
-          )}
         </p>
         <Button
           variant="ghost"
@@ -249,6 +244,15 @@ function TodayPage() {
         >
           <ChevronRight />
         </Button>
+        {!isToday && (
+          <Button
+            variant="ghost"
+            className="text-primary"
+            onClick={() => showDay(today)}
+          >
+            Today
+          </Button>
+        )}
       </div>
 
       {saveError && (
@@ -265,14 +269,21 @@ function TodayPage() {
         disabled={dayQuery.isPending || dayQuery.isError}
         className="min-w-0 disabled:opacity-60"
       >
-        <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:gap-12">
-          <div className="min-w-0 space-y-10">
-            <section className="space-y-4">
-              <h2 className="section-title">Salah</h2>
-              <p className="flex items-baseline gap-2">
-                <span className="display">{logged}</span>
-                <span className="text-base font-normal text-muted-foreground">/ 5 logged</span>
-              </p>
+        {/* Two columns that each keep their own height, so a guide opened in
+            one leaves no gap in the other. On a phone the columns dissolve
+            and the counter moves up, between Salah and the practices. */}
+        <div className="flex flex-col gap-4 @4xl:grid @4xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] @4xl:items-start">
+          <div className="contents @4xl:flex @4xl:min-w-0 @4xl:flex-col @4xl:gap-4">
+            <section
+              className="card order-1 min-w-0 px-4 pt-4 pb-2"
+              aria-labelledby="nasr-salah-title"
+            >
+              <div className="flex items-center justify-between gap-3 pb-2">
+                <h2 id="nasr-salah-title" className="section-title">Salah</h2>
+                <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                  {logged} / 5 logged
+                </span>
+              </div>
               <div className="list">
                 {prayers.map(({ key, label }) => {
                   const value = (day?.[key] ?? null) as PrayerStatus;
@@ -281,11 +292,11 @@ function TodayPage() {
                       ? middayPrayerLabel(selected)
                       : label;
                   return (
-                    <div key={key} className="list-row">
+                    <div key={key} className="flex items-center gap-1">
                       <button
                         type="button"
                         onClick={() => togglePrayer(key)}
-                        className="flex flex-1 items-center justify-between gap-4 text-left"
+                        className="-ml-2 flex min-h-11 min-w-0 flex-1 touch-manipulation items-center justify-between gap-4 rounded-lg px-2 text-left hover:bg-muted/60"
                       >
                         <span className="text-sm font-medium">{name}</span>
                         <span
@@ -299,9 +310,9 @@ function TodayPage() {
                         onClick={() => clearPrayer(key)}
                         disabled={value === null}
                         aria-label={`Clear ${name}`}
-                        className="shrink-0 px-2 text-sm text-muted-foreground disabled:opacity-0"
+                        className="-mr-2 inline-flex size-11 shrink-0 touch-manipulation items-center justify-center rounded-lg text-muted-foreground hover:bg-muted/60 hover:text-foreground disabled:opacity-0"
                       >
-                        ×
+                        <X className="size-4" aria-hidden />
                       </button>
                     </div>
                   );
@@ -309,13 +320,13 @@ function TodayPage() {
               </div>
             </section>
 
-            <section className="space-y-4">
-              <div className="flex items-baseline justify-between gap-4">
-                <h2 className="section-title">Daily practices</h2>
-                <span className="text-xs text-muted-foreground">
-                  Open a row for the recitation
-                </span>
-              </div>
+            <section
+              className="card order-3 min-w-0 px-4 pt-4 pb-2"
+              aria-labelledby="nasr-practices-title"
+            >
+              <h2 id="nasr-practices-title" className="section-title pb-2">
+                Daily practices
+              </h2>
               <div className="list">
                 {boolItems.map(({ key, itemKey, itemized }) => (
                   <PracticeDisclosure
@@ -358,25 +369,19 @@ function TodayPage() {
             </section>
           </div>
 
-          <div className="min-w-0 space-y-8">
-            <section className="space-y-4">
-              <GuideHeading
-                label="Istighfar"
-                itemKey="istighfar"
-                items={(data?.content ?? []).filter(
-                  (item) => item.item_key === "istighfar",
-                )}
-              />
-              <IstighfarCounter
-                count={
-                  latestIstighfarCount(pendingIstighfar, selected) ??
-                  day?.istighfar_count ??
-                  0
-                }
-                target={data?.settings.istighfar_target ?? 100}
-                onStep={stepIstighfar}
-              />
-            </section>
+          <div className="contents @4xl:flex @4xl:min-w-0 @4xl:flex-col @4xl:gap-4">
+            <IstighfarCounter
+              count={
+                latestIstighfarCount(pendingIstighfar, selected) ??
+                day?.istighfar_count ??
+                0
+              }
+              target={data?.settings.istighfar_target ?? 100}
+              items={(data?.content ?? []).filter(
+                (item) => item.item_key === "istighfar",
+              )}
+              onStep={stepIstighfar}
+            />
             {data && (
               <StreaksSection
                 history={history}
@@ -445,10 +450,18 @@ function StreaksSection({
   istighfarTarget: number;
 }) {
   return (
-    <section className="space-y-4" aria-labelledby="nasr-streaks-title">
-      <h2 id="nasr-streaks-title" className="section-title">Streaks</h2>
-      <div className="card p-5">
-        <p className="section-label">Salah</p>
+    <section
+      className="card order-4 min-w-0 p-4"
+      aria-labelledby="nasr-streaks-title"
+    >
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="nasr-streaks-title" className="section-title">Streaks</h2>
+        <span className="text-xs text-muted-foreground">
+          Recent days · Current streak
+        </span>
+      </div>
+      <div className="mt-4">
+        <p className="section-label pb-1">Salah</p>
         {prayers.map(({ key, label }) => (
           <StreakRow
             key={key}
@@ -462,8 +475,8 @@ function StreaksSection({
             words={prayerStripWords}
           />
         ))}
-        <div className="my-4 h-px bg-border" />
-        <p className="section-label">Daily practices</p>
+        <div className="my-3 h-px bg-border" />
+        <p className="section-label pb-1">Daily practices</p>
         {boolItems.map(({ key, itemKey }) => (
           <StreakRow
             key={key}
@@ -611,8 +624,8 @@ function PracticeDisclosure({
   const done = count?.done ?? required.filter((item) => ticks?.includes(item.id)).length;
   return (
     <div ref={ref} className="scroll-mt-16">
-      <div className="list-row items-start">
-        <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-3">
+      <div className="flex items-center gap-2">
+        <label className="flex min-h-12 min-w-0 flex-1 cursor-pointer touch-manipulation items-center gap-3 py-1.5">
           <input
             type="checkbox"
             className="peer sr-only"
@@ -620,7 +633,7 @@ function PracticeDisclosure({
             aria-label={`${complete ? "Mark incomplete" : "Mark complete"}: ${guide.title}`}
             onChange={onToggle}
           />
-          <span className="mt-0.5 inline-flex shrink-0 rounded-[6px] peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring">
+          <span className="inline-flex shrink-0 rounded-[6px] peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring">
             <CheckMark complete={complete} />
           </span>
           <span className="min-w-0">
@@ -631,17 +644,17 @@ function PracticeDisclosure({
               {(count !== undefined || ticks !== undefined) && total > 0 && (
                 <>
                   {" "}
-                  <span className="text-xs tabular-nums text-muted-foreground">
+                  <span className="font-mono text-xs font-normal tabular-nums text-muted-foreground">
                     {done}/{total}
                   </span>
                 </>
               )}
             </span>
-            <span className="mt-0.5 block text-xs leading-5 text-muted-foreground">
+            <span className="block text-xs text-muted-foreground">
               {guide.window}
             </span>
             {streak && (
-              <span className="mt-0.5 block text-xs leading-5 tabular-nums text-muted-foreground">
+              <span className="block text-xs tabular-nums text-muted-foreground">
                 {streakText(streak)}
               </span>
             )}
@@ -649,15 +662,16 @@ function PracticeDisclosure({
         </label>
         <button
           type="button"
+          aria-label={`${open ? "Hide" : "Open"} guide for ${guide.title}`}
           aria-expanded={open}
           onClick={() => setOpen((value) => !value)}
-          className="shrink-0 text-xs font-medium text-primary"
+          className="group -mr-2 inline-flex min-h-11 shrink-0 touch-manipulation items-center rounded-lg px-2 hover:bg-muted/60"
         >
-          {open ? "Hide guide" : "Open guide"}
+          <GuideLabel open={open} />
         </button>
       </div>
       {open && (
-        <div className="pb-4">
+        <div className="pt-1 pb-3">
           <PracticeGuide
             itemKey={itemKey}
             items={items}
@@ -671,31 +685,14 @@ function PracticeDisclosure({
   );
 }
 
-function GuideHeading({
-  label,
-  itemKey,
-  items,
-}: {
-  label: string;
-  itemKey: NasrContentItemKey;
-  items: NasrContent[];
-}) {
-  const [open, setOpen] = useState(false);
+/** The words on a guide's button. The chevron points to where it opens. */
+function GuideLabel({ open }: { open: boolean }) {
+  const Chevron = open ? ChevronUp : ChevronRight;
   return (
-    <>
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="section-title">{label}</h2>
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => setOpen((value) => !value)}
-          className="text-xs font-medium text-primary"
-        >
-          {open ? "Hide guide" : "Open guide"}
-        </button>
-      </div>
-      {open && <PracticeGuide itemKey={itemKey} items={items} />}
-    </>
+    <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-primary underline-offset-4 group-hover:underline">
+      {open ? "Hide guide" : "Open guide"}
+      <Chevron className="size-3.5" aria-hidden />
+    </span>
   );
 }
 
@@ -727,7 +724,7 @@ function PracticeGuide({
       />
     ));
   return (
-    <div className="rounded-xl bg-muted/30 px-4 pb-5 pt-4">
+    <div className="-mx-2 rounded-lg bg-background px-2 pb-4 pt-3 sm:mx-0 sm:px-4">
       <p className="text-xs font-medium text-primary">{guide.window}</p>
       <p className="mt-1 text-sm leading-6 text-muted-foreground">
         {guide.summary}
@@ -888,34 +885,53 @@ function CheckMark({ complete }: { complete: boolean }) {
 function IstighfarCounter({
   count,
   target,
+  items,
   onStep,
 }: {
   count: number;
   target: number;
+  items: NasrContent[];
   onStep: (step: number) => void;
 }) {
+  const [open, setOpen] = useState(false);
   const pct = Math.min(100, Math.round((count / target) * 100));
   return (
-    <div className="card p-5">
-      <div className="flex items-end justify-between">
-        <span className="text-3xl font-semibold tabular-nums tracking-tight">
-          {count}
+    <section
+      className="card order-2 min-w-0 px-4 pt-2 pb-4"
+      aria-labelledby="nasr-istighfar-title"
+    >
+      <div className="flex items-center gap-3">
+        <h2 id="nasr-istighfar-title" className="section-title">
+          {NASR_GUIDES.istighfar.title}
+        </h2>
+        <span className="ml-auto font-mono text-xs tabular-nums text-muted-foreground">
+          <span className="text-sm font-semibold text-foreground">{count}</span>{" "}
+          / {target}
         </span>
-        <span className="text-xs tabular-nums text-muted-foreground">
-          {pct}% of {target}
-        </span>
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen((value) => !value)}
+          className="group -mr-2 inline-flex min-h-11 shrink-0 touch-manipulation items-center rounded-lg px-2"
+        >
+          <GuideLabel open={open} />
+        </button>
       </div>
-      <div className="my-4 h-1 overflow-hidden rounded-full bg-muted">
+      <div
+        className="mt-1 h-1.5 overflow-hidden rounded-full bg-track"
+        role="img"
+        aria-label={`${pct}% of ${target}`}
+      >
         <div
           className="h-full rounded-full bg-primary"
           style={{ width: `${pct}%` }}
         />
       </div>
-      <div className="flex gap-2">
+      <div className="mt-4 grid grid-cols-4 gap-2">
         <Button
           size="lg"
-          variant="ghost"
-          className="tabular-nums"
+          variant="outline"
+          className="touch-manipulation tabular-nums"
           disabled={count === 0}
           aria-label="Decrement istighfar count"
           onClick={() => onStep(-1)}
@@ -926,14 +942,20 @@ function IstighfarCounter({
           <Button
             key={step}
             size="lg"
-            variant={step === 1 ? "default" : "secondary"}
-            className="flex-1 tabular-nums"
+            variant={step === 1 ? "default" : "outline"}
+            className="touch-manipulation tabular-nums"
             onClick={() => onStep(step)}
           >
             +{step}
           </Button>
         ))}
       </div>
-    </div>
+      {/* Below the buttons, so opening it never moves them. */}
+      {open && (
+        <div className="pt-4">
+          <PracticeGuide itemKey="istighfar" items={items} />
+        </div>
+      )}
+    </section>
   );
 }

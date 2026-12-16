@@ -37,7 +37,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ArrowLeft, ChevronDown, ChevronRight, FilePlus2, FileText, ListFilter, Pin, PinOff, Trash2 } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, FilePlus2, FileText, ListFilter, Pin, PinOff, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   ContextMenu,
@@ -61,10 +61,13 @@ import {
   filterPageSearchResults,
   hasFilters,
   persistedPageTitle,
+  relativeTime,
+  sortPages,
   splitTagNames,
   type ContentBlock,
   type ContentPage,
   type ContentProperties,
+  type ContentSort,
   type PageDetail,
 } from "@/lib/content";
 import { bookmarkUrlsFromDocument } from "@/lib/linkPreview";
@@ -91,6 +94,7 @@ import {
 import { ContentToolbar, type ToolbarPatch } from "./ContentToolbar";
 import { SearchBox } from "./SearchBox";
 import { PageIcon } from "./PageTypeIcon";
+import { byId, Chip } from "./properties";
 import { PropertyPanel, type PropertyPatch } from "./PropertyPanel";
 import { useUI } from "@/store/ui";
 
@@ -154,20 +158,46 @@ export function pageRows(
   searching: boolean,
   rootId: string | null = null,
   collapsed?: ReadonlySet<string>,
+  sort: ContentSort = "manual",
 ) {
-  if (searching) return pages.map((page) => ({ page, depth: 0 }));
+  // Keep pins first within each sibling group. A display sort must never
+  // change the stored order or separate a child from its parent.
+  const ordered = (group: ContentPage[]) =>
+    sort === "manual"
+      ? group
+      : sortPages(group, sort).sort((a, b) => Number(b.pinned) - Number(a.pinned));
+  if (searching) return ordered(pages).map((page) => ({ page, depth: 0 }));
   const { children, orphans } = pageTree(pages, rootId);
   const rows: { page: ContentPage; depth: number }[] = [];
   const visit = (parentId: string | null, depth: number) => {
-    for (const page of children.get(parentId) ?? []) {
+    for (const page of ordered(children.get(parentId) ?? [])) {
       rows.push({ page, depth });
       if (collapsed?.has(page.id)) continue;
       visit(page.id, depth + 1);
     }
   };
   visit(null, 0);
-  for (const page of orphans) rows.push({ page, depth: 0 });
+  for (const page of ordered(orphans)) rows.push({ page, depth: 0 });
   return rows;
+}
+
+/** How many recently updated pages the landing offers; the list has the rest. */
+const RECENT_PAGES = 5;
+
+/**
+ * What the pane beside the list offers while no page is open, newest edit
+ * first. Top-level pages only: a subpage has no status of its own and is
+ * reached from the page above it. A pinned page is listed once, as pinned.
+ */
+export function landingPages(pages: ContentPage[]) {
+  const recent = sortPages(
+    pages.filter((page) => page.parentId === null),
+    "updated",
+  );
+  return {
+    pinned: recent.filter((page) => page.pinned),
+    recent: recent.filter((page) => !page.pinned).slice(0, RECENT_PAGES),
+  };
 }
 
 /**
@@ -701,9 +731,10 @@ export function ContentWorkspace() {
     [hierarchy.data, indexPages, search, properties],
   );
   const treeRootId = search.tree ?? null;
+  const sort = search.sort ?? "manual";
   const rows = useMemo(
-    () => pageRows(visiblePages, searching, treeRootId, searching ? undefined : collapsed),
-    [visiblePages, searching, treeRootId, collapsed],
+    () => pageRows(visiblePages, searching, treeRootId, collapsed, sort),
+    [visiblePages, searching, treeRootId, collapsed, sort],
   );
   // Dragging a searched or property-filtered list would persist an order the
   // user never saw whole, so those stay read-only. Filtering to one page's
@@ -714,7 +745,7 @@ export function ContentWorkspace() {
     () => pageTree(visiblePages, treeRootId),
     [visiblePages, treeRootId],
   );
-  const canReorder = !list.isPending && canSortIndex(tree, searching);
+  const canReorder = sort === "manual" && !list.isPending && canSortIndex(tree, searching);
   const draggedPage = draggedId
     ? indexPages.find((page) => page.id === draggedId)
     : undefined;
@@ -811,6 +842,11 @@ export function ContentWorkspace() {
         draftRef.current = next;
         setDraft(next);
       }
+      // A pin leaves the revision alone, so a page reopened from a stale
+      // detail would keep showing the old one.
+      queryClient.setQueryData<PageDetail | null>(contentKeys.detail(id), (page) =>
+        page ? { ...page, pinned } : page,
+      );
       await invalidateContent(queryClient);
     } catch {
       setActionError(failed);
@@ -1113,16 +1149,18 @@ export function ContentWorkspace() {
           {actionError}
         </p>
       )}
-      <div>
-        <ContentToolbar
-          properties={properties}
-          search={search}
-          onChange={updateSearch}
-        />
-      </div>
-      <div className="content-workspace mt-4">
-        <aside className={`${selectedId ? "hidden lg:flex" : "flex"} min-h-136 flex-col border-r bg-card`} aria-label="Content pages">
-          <div className="min-h-0 flex-1 overflow-y-auto px-2 py-3 lg:sticky lg:top-12 lg:max-h-[calc(100dvh-3rem)] lg:flex-none">
+      <div className="content-workspace">
+        <aside className={`${selectedId ? "hidden lg:flex" : "flex"} min-w-0 flex-col lg:sticky lg:top-12 lg:max-h-[calc(100dvh-3rem)] lg:self-start`} aria-label="Content pages">
+          {/* Outside the loading branch below: every keystroke starts a new
+              query, and the field has to survive it to keep its focus. */}
+          <div className="shrink-0 border-b p-2">
+            <ContentToolbar
+              properties={properties}
+              search={search}
+              onChange={updateSearch}
+            />
+          </div>
+          <div className="min-h-0 flex-auto overflow-y-auto p-2">
             {list.isPending || hierarchy.isPending || propertyQuery.isPending ? (
               <p className="p-3 text-muted-foreground">Loading pages…</p>
             ) : hierarchy.isError || propertyQuery.isError ? (
@@ -1195,13 +1233,13 @@ export function ContentWorkspace() {
                       ))}
                       <DragOverlay>
                         {draggedPage ? (
-                          <div className="flex min-h-10 w-full items-center gap-2 rounded-lg bg-accent px-2 text-sm font-medium shadow-lg">
+                          <div className="flex min-h-10 w-full items-start gap-2 rounded-lg bg-accent px-2 py-2.5 text-sm font-medium shadow-lg">
                             <PageIcon page={draggedPage} properties={properties} />
-                            <span className="truncate">
+                            <span className="min-w-0 wrap-anywhere">
                               {displayPageTitle(draggedPage.title)}
                             </span>
                             {draggedPage.pinned ? (
-                              <Pin className="ml-auto size-3.5 shrink-0" aria-hidden />
+                              <Pin className="mt-0.75 ml-auto size-3.5 shrink-0" aria-hidden />
                             ) : null}
                           </div>
                         ) : null}
@@ -1226,11 +1264,14 @@ export function ContentWorkspace() {
             )}
           </div>
         </aside>
-        <div className={`${selectedId ? "block" : "hidden lg:block"} min-w-0 bg-card`}>
+        <div className={`${selectedId ? "block" : "hidden lg:block"} min-w-0 bg-card lg:border-l`}>
           {!selectedId ? (
-            <div className="flex min-h-136 items-center justify-center p-6 text-center text-muted-foreground">
-              <div><FileText className="mx-auto mb-3 size-8" /><p>Choose a page or create one.</p></div>
-            </div>
+            <PagesLanding
+              pages={list.data && hierarchy.data && propertyQuery.data ? visiblePages : null}
+              properties={properties}
+              disabled={recovering}
+              onNewPage={() => void addPage(null)}
+            />
           ) : detail.isError ? (
             <div className="flex min-h-136 items-center justify-center p-6 text-center"><div><p role="alert">The page could not load.</p><Button className="mt-3" variant="outline" onClick={() => void detail.refetch()}>Reload page</Button></div></div>
           ) : !detail.isPending &&
@@ -1263,6 +1304,9 @@ export function ContentWorkspace() {
                     void drain();
                   }}>{recovering ? "Saving copy…" : saveUnavailable ? "Save as new page" : saveConflict ? "Overwrite saved version" : "Try saving again"}</Button>
                 )}
+                <Button variant="ghost" size="icon-sm" disabled={recovering} aria-label={`${draft.pinned ? "Unpin" : "Pin"} ${displayPageTitle(draft.title)}`} title={draft.pinned ? "Unpin" : "Pin"} onClick={() => void setPinned(draft.id, !draft.pinned)}>
+                  <Pin className={draft.pinned ? "fill-current text-primary" : undefined} />
+                </Button>
                 <Button variant="outline" size="sm" disabled={recovering} onClick={() => void addPage(draft.id)} aria-label={`New subpage under ${displayPageTitle(draft.title)}`}><FilePlus2 /> Subpage</Button>
                 <Button variant="destructive" size="icon-sm" disabled={recovering} aria-label={`Move ${displayPageTitle(draft.title)} to trash`} onClick={async () => {
                   if (!(await drain())) return;
@@ -1346,15 +1390,12 @@ export function ContentWorkspace() {
                     page={draft}
                     properties={properties}
                     size="title"
-                    className="mt-0.5"
+                    className="mt-0.5 max-w-[40%] flex-wrap"
                   />
-                  <input
-                    aria-label="Page title"
+                  <PageTitleField
                     value={draft.title}
                     disabled={recovering}
-                    placeholder={DEFAULT_PAGE_TITLE}
-                    className="min-w-0 flex-1 border-none bg-transparent p-0 text-3xl font-semibold tracking-tight outline-none placeholder:text-muted-foreground/40 sm:text-[2rem]"
-                    onChange={(event) => scheduleSave({ ...draftRef.current!, title: event.target.value })}
+                    onChange={(title) => scheduleSave({ ...draftRef.current!, title })}
                     onBlur={commitPageTitle}
                   />
                 </div>
@@ -1460,6 +1501,155 @@ export function ContentWorkspace() {
 }
 
 /**
+ * A one-line value that wraps: a text input cannot, so this is a textarea that
+ * takes no line breaks. The hidden copy of the text shares its grid cell and
+ * gives it its height, which needs no measuring and is right in the server's
+ * render too.
+ */
+function PageTitleField({
+  value,
+  disabled,
+  onChange,
+  onBlur,
+}: {
+  value: string;
+  disabled: boolean;
+  onChange: (title: string) => void;
+  onBlur: () => void;
+}) {
+  return (
+    <div className="grid min-w-0 flex-1 text-3xl leading-tight font-semibold tracking-tight sm:text-[2rem]">
+      <span
+        aria-hidden
+        className="invisible col-start-1 row-start-1 min-w-0 whitespace-pre-wrap wrap-anywhere"
+      >
+        {value || DEFAULT_PAGE_TITLE}{" "}
+      </span>
+      <textarea
+        aria-label="Page title"
+        rows={1}
+        value={value}
+        disabled={disabled}
+        placeholder={DEFAULT_PAGE_TITLE}
+        className="col-start-1 row-start-1 h-full w-full min-w-0 resize-none overflow-hidden border-none bg-transparent p-0 wrap-anywhere outline-none placeholder:text-muted-foreground/40"
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && !event.nativeEvent.isComposing) event.preventDefault();
+        }}
+        onChange={(event) => onChange(event.target.value.replace(/[\r\n]+/g, " "))}
+        onBlur={onBlur}
+      />
+    </div>
+  );
+}
+
+/**
+ * The editor's pane while no page is open. It follows the list's filters, so
+ * the two never disagree about what exists. `pages` is null until everything
+ * it reads has loaded; the list beside it reports loading and failure.
+ */
+function PagesLanding({
+  pages,
+  properties,
+  disabled,
+  onNewPage,
+}: {
+  pages: ContentPage[] | null;
+  properties: ContentProperties;
+  disabled: boolean;
+  onNewPage: () => void;
+}) {
+  const { pinned, recent } = landingPages(pages ?? []);
+  return (
+    <div className="p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-2">
+        <h2 className="text-xl font-semibold tracking-tight">Pages</h2>
+        <div className="flex items-center gap-2">
+          <Link
+            to="/content/board"
+            search={(prev) => ({ ...prev, page: undefined })}
+            className="rounded-md px-2 py-1 text-sm font-medium text-primary underline-offset-4 hover:underline"
+          >
+            Open board
+          </Link>
+          <Button disabled={disabled} onClick={onNewPage}>
+            <Plus /> New page
+          </Button>
+        </div>
+      </div>
+      <LandingList title="Pinned" icon={<Pin />} pages={pinned} properties={properties} />
+      <LandingList
+        title="Recently updated"
+        icon={<FileText />}
+        pages={recent}
+        properties={properties}
+      />
+      {pages && !pinned.length && !recent.length ? (
+        <p className="mt-6 px-2 text-sm text-muted-foreground">
+          {pages.length
+            ? "Choose a page in the list or create a new one."
+            : "No pages to show here."}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function LandingList({
+  title,
+  icon,
+  pages,
+  properties,
+}: {
+  title: string;
+  icon: ReactNode;
+  pages: ContentPage[];
+  properties: ContentProperties;
+}) {
+  if (!pages.length) return null;
+  return (
+    <section aria-label={title} className="mt-6">
+      <h3 className="flex items-center gap-2 border-b px-2 pb-2 text-sm font-medium text-muted-foreground [&_svg]:size-4">
+        {icon}
+        {title}
+      </h3>
+      <ul className="mt-1">
+        {pages.map((page) => {
+          const status = byId(properties.statuses, page.statusId);
+          return (
+            <li key={page.id}>
+              <Link
+                to="/content"
+                search={(prev) => ({ ...prev, page: page.id })}
+                preload="intent"
+                className="flex items-start gap-2.5 rounded-lg px-2 py-2.5 text-sm hover:bg-muted"
+              >
+                <PageIcon page={page} properties={properties} />
+                <span className="min-w-0 flex-1 font-medium wrap-anywhere">
+                  {displayPageTitle(page.title)}
+                </span>
+                {status ? (
+                  <Chip color={status.color} className="max-w-32 shrink-0">
+                    {status.name}
+                  </Chip>
+                ) : null}
+                {/* The server's clock and the browser's can straddle a minute. */}
+                <time
+                  dateTime={page.updatedAt}
+                  suppressHydrationWarning
+                  className="min-w-18 shrink-0 text-right text-xs leading-5 text-muted-foreground tabular-nums"
+                >
+                  {relativeTime(page.updatedAt)}
+                </time>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/**
  * The row is a plain anchor with nothing layered on top of it: a click that
  * lands before hydration is a real navigation the browser performs, and a
  * click after hydration is an ordinary router navigation. Pending editor
@@ -1485,16 +1675,16 @@ function PageIndexLink({
       search={(prev) => ({ ...prev, page: page.id })}
       preload="intent"
       draggable={false}
-      className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-muted aria-[current=page]:bg-accent aria-[current=page]:font-medium"
+      className="flex min-h-10 min-w-0 flex-1 items-start gap-2 rounded-lg px-2 py-2.5 max-sm:min-h-11 text-left text-sm hover:bg-muted aria-[current=page]:bg-accent aria-[current=page]:font-medium"
       aria-current={selected ? "page" : undefined}
       disabled={disabled}
     >
-      <PageIcon page={page} properties={properties} />
-      <span className="truncate">{displayPageTitle(page.title)}</span>
+      <PageIcon page={page} properties={properties} className="max-w-[40%] flex-wrap" />
+      <span className="min-w-0 wrap-anywhere">{displayPageTitle(page.title)}</span>
       {page.pinned ? (
         <>
           <span className="sr-only">Pinned</span>
-          <Pin className="ml-auto size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+          <Pin className="mt-0.75 ml-auto size-3.5 shrink-0 text-muted-foreground" aria-hidden />
         </>
       ) : null}
     </Link>
@@ -1530,15 +1720,43 @@ function CollapseToggle({
         event.stopPropagation();
         onToggle(page.id);
       }}
-      className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"
+      className="mt-2 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"
     >
       <Icon className="size-4" aria-hidden />
     </button>
   );
 }
 
+const INDENT = 16;
+/** Deeper rows stop moving right; the list is only so wide. */
+const MAX_INDENT_DEPTH = 8;
+
 function rowIndent(depth: number) {
-  return { paddingLeft: `${Math.min(depth, 8) * 16 + 2}px`, paddingRight: "8px" };
+  return { paddingLeft: `${Math.min(depth, MAX_INDENT_DEPTH) * INDENT + 2}px` };
+}
+
+/**
+ * The lines tying a subpage to the pages above it: one down the middle of each
+ * ancestor's disclosure, and a tick from the nearest to this row. Each row
+ * draws its own, so the flat list and the sortable tree look the same and a
+ * dragged subtree takes its lines along.
+ */
+function TreeLines({ depth }: { depth: number }) {
+  const levels = Math.min(depth, MAX_INDENT_DEPTH);
+  if (!levels) return null;
+  const x = (level: number) => `${level * INDENT + 14}px`;
+  return (
+    <span aria-hidden className="pointer-events-none absolute inset-0">
+      {Array.from({ length: levels }, (_, level) => (
+        <span
+          key={level}
+          className="absolute inset-y-0 w-px bg-border"
+          style={{ left: x(level) }}
+        />
+      ))}
+      <span className="absolute top-5 h-px w-2 bg-border" style={{ left: x(levels - 1) }} />
+    </span>
+  );
 }
 
 /** The row attribute a right-click on the page index resolves to its page. */
@@ -1674,10 +1892,11 @@ function PageIndexRow({
 }) {
   return (
     <div
-      className="flex items-center gap-0.5"
+      className="relative flex items-start gap-0.5"
       style={rowIndent(depth)}
       {...{ [PAGE_ROW_ATTRIBUTE]: page.id }}
     >
+      <TreeLines depth={depth} />
       {hasChildren ? (
         <CollapseToggle
           page={page}
@@ -1899,10 +2118,11 @@ function SortablePageRow({
       className={isDragging ? "opacity-40" : ""}
     >
       <div
-        className="flex items-center gap-0.5"
+        className="relative flex items-start gap-0.5"
         style={rowIndent(depth)}
         {...{ [PAGE_ROW_ATTRIBUTE]: page.id }}
       >
+        <TreeLines depth={depth} />
         {hasChildren ? (
           <CollapseToggle
             page={page}
@@ -1913,7 +2133,13 @@ function SortablePageRow({
         ) : (
           <span aria-hidden className="size-6 shrink-0" />
         )}
-        <div ref={setActivatorNodeRef} {...attributes} {...listeners} className="min-w-0 flex-1">
+        {/* A lone sibling cannot be dragged. Its link must still be enabled. */}
+        <div
+          ref={setActivatorNodeRef}
+          {...(sortable && !disabled ? attributes : {})}
+          {...listeners}
+          className="min-w-0 flex-1"
+        >
           <PageIndexLink
             page={page}
             properties={properties}

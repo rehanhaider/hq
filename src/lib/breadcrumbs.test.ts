@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { pagePath, trailFromMatches } from "./breadcrumbs";
 import type { ContentPage } from "./content";
+import { Route as contentRoute } from "@/routes/content";
+import { Route as nasrRoute } from "@/routes/nasr";
 
 const page = (id: string, title: string, parentId: string | null): ContentPage => ({
   id,
@@ -79,25 +81,27 @@ describe("trailFromMatches", () => {
     ]);
   });
 
-  it("marks the active view from the current path", () => {
-    const trail = trailFromMatches(
-      [
-        {
-          fullPath: "/nasr",
-          search: {},
-          staticData: {
-            views: ({ pathname }) =>
-              [
-                { label: "Today", to: "/nasr" },
-                { label: "Progress", to: "/nasr/history" },
-              ].map((view) => ({ ...view, active: pathname === view.to })),
-          },
-        },
-      ],
-      "/nasr/history",
-    );
-    expect(trail.crumbs).toEqual([]);
-    expect(trail.views.find((view) => view.active)?.label).toBe("Progress");
+  it("shows all Nasr views and marks only the current route active", () => {
+    const match = { fullPath: "/nasr", search: {}, staticData: nasrRoute.options.staticData };
+    const { views } = trailFromMatches([match], "/nasr/history/");
+    expect(views.map(({ label }) => label)).toEqual(["Today", "Progress", "Settings"]);
+    expect(views.filter((view) => view.active).map(({ to }) => to)).toEqual(["/nasr/history"]);
+  });
+
+  it("keeps filters on all Content tabs and returns to the list from an open page", () => {
+    const filters = { q: "notes", type: ["blog"], sort: "title" };
+    const match = {
+      fullPath: "/content",
+      search: { ...filters, page: "draft" },
+      staticData: contentRoute.options.staticData,
+    };
+    const { views } = trailFromMatches([match], "/content/");
+    expect(views.map(({ label }) => label)).toEqual(["Pages", "Board", "Trash", "Settings"]);
+    expect(views.filter((view) => view.active).map(({ to }) => to)).toEqual(["/content"]);
+    for (const view of views) {
+      expect(view.search).toMatchObject(filters);
+      expect(view.search?.page).toBeUndefined();
+    }
   });
 });
 
