@@ -26,6 +26,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
           rel: "icon",
           href: "data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%23157050%22/%3E%3Ctext x=%226%22 y=%2221%22 font-family=%22monospace%22 font-size=%2216%22 fill=%22white%22%3Ehq%3C/text%3E%3C/svg%3E",
         },
+        { rel: "manifest", href: "/manifest.json" },
+        { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
       ],
       scripts: [
         // Runs before the first paint. HQ is dark unless the browser holds a
