@@ -184,8 +184,9 @@ function HomePage() {
   // The bars count requests merged, not commits: the headline figures already
   // carry the commits, and a merged request is the unit of finished work.
   const peak = Math.max(...week.days.map((entry) => entry.prs), 0);
-  // Let a long queue run alongside the week, so it does not stretch the other cards.
-  const longQueue = (work.data?.waiting.length ?? 0) >= 4;
+  // In three columns, let the two GitHub summaries follow their own
+  // column's height so there is no empty row below the shorter In flight list.
+  const splitWeek = github.repositories > 0;
   const quiet = content.lastEditedAt !== null && isQuiet(content.lastEditedAt);
 
   return (
@@ -210,7 +211,7 @@ function HomePage() {
 
       <div className={cn(
         "grid grid-cols-1 gap-3 sm:gap-4 @2xl:grid-cols-2 @min-[60rem]:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)_minmax(0,1fr)]",
-        longQueue && "@min-[60rem]:[&>#waiting]:row-span-2",
+        splitWeek && "home-columns",
       )}>
         <section
           id="nasr"
@@ -458,29 +459,11 @@ function HomePage() {
             className="mt-2.5 sm:mt-3"
             items={figures.map(([label, value]) => [label, `${value}%`])}
           />
-
-          {/* The streak is not windowed, so its row says so: the heading above
-              covers only the strip and its figures. */}
-          <dl className="mt-2 flex flex-wrap items-baseline justify-between gap-x-3 border-t pt-2 text-xs sm:mt-3 sm:pt-3">
-            {(
-              [
-                ["Fajr streak, all time", nasr.fajrStreak.current],
-                ["Best", nasr.fajrStreak.longest],
-              ] as const
-            ).map(([label, count]) => (
-              <div key={label} className="flex items-baseline gap-1.5">
-                <dt className="text-muted-foreground">{label}</dt>
-                <dd className="font-mono font-medium tabular-nums">
-                  {count} {count === 1 ? "day" : "days"}
-                </dd>
-              </div>
-            ))}
-          </dl>
         </section>
 
         <section
           id="flight"
-          className={PANEL}
+          className={cn(PANEL, "self-start pb-1 sm:pb-2")}
           aria-labelledby="flight-heading"
         >
           <div className="flex items-center gap-2">
@@ -488,6 +471,11 @@ function HomePage() {
             <h2 id="flight-heading" className="section-title">
               In flight
             </h2>
+            {content.total > 0 && (
+              <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                {number(content.total)} active
+              </span>
+            )}
             <Link
               to="/content/board"
               search={{}}
@@ -517,7 +505,7 @@ function HomePage() {
             </>
           ) : (
             <>
-              <div className="mt-1 flex flex-wrap gap-1.5 border-b pb-3 sm:mt-2">
+              <div className="flex flex-wrap gap-1.5 border-b pb-2 sm:mt-1">
                 {content.counts
                   .filter((status) => status.count > 0)
                   .map((status) => (
@@ -535,26 +523,20 @@ function HomePage() {
                 )}
               </div>
               {/* Pinned pages first, then the rest by their last edit. */}
-              <ul className="list flex grow flex-col">
+              <ul className="list">
                 {content.recent.map((page) => (
-                  <li
-                    key={page.id}
-                    className={cn(
-                      "flex min-w-0",
-                      content.recent.length > 2 && "@2xl:grow",
-                    )}
-                  >
+                  <li key={page.id}>
                     <Link
                       to="/content"
                       search={{ page: page.id }}
-                      className="flex min-w-0 grow items-center gap-2.5 py-2.5 hover:text-primary"
+                      className="flex min-h-11 items-start gap-2 py-1.5 hover:text-primary"
                     >
-                      <PageTypeTiles icons={page.icons} className="self-start @2xl:self-center" />
+                      <PageTypeTiles icons={page.icons} />
                       <span className="min-w-0 flex-1">
-                        <span className="block font-medium break-words">
+                        <span className="block font-medium wrap-anywhere">
                           {page.title}
                         </span>
-                        <span className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
+                        <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
                           {page.pinned && (
                             <span title="Pinned" className="text-primary">
                               <Pin className="size-3" aria-hidden />
@@ -566,24 +548,24 @@ function HomePage() {
                               {page.status}
                             </Chip>
                           )}
-                          <span>{page.type ?? "No type"}</span>
+                          <span className="wrap-anywhere">{page.type ?? "No type"}</span>
+                          <time
+                            dateTime={page.updatedAt}
+                            suppressHydrationWarning
+                            className={cn(
+                              "ml-auto font-mono tabular-nums",
+                              isQuiet(page.updatedAt) && "text-warning",
+                            )}
+                          >
+                            {relativeTime(page.updatedAt)}
+                          </time>
                         </span>
-                      </span>
-                      <span
-                        className={cn(
-                          "shrink-0 self-start font-mono text-xs leading-5 tabular-nums @2xl:self-center",
-                          isQuiet(page.updatedAt)
-                            ? "text-warning"
-                            : "text-muted-foreground",
-                        )}
-                      >
-                        {relativeTime(page.updatedAt)}
                       </span>
                     </Link>
                   </li>
                 ))}
               </ul>
-              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t pt-2.5">
+              <div className="flex items-center justify-between gap-2 border-t pt-1 sm:pt-2">
                 <Button
                   variant="outline"
                   disabled={creating}
@@ -594,10 +576,6 @@ function HomePage() {
                 >
                   <FilePlus2 /> New page
                 </Button>
-                <span className="text-xs text-muted-foreground">
-                  {number(content.total)} active{" "}
-                  {content.total === 1 ? "page" : "pages"}
-                </span>
                 <Link to="/content" search={{}} className={PANEL_LINK}>
                   All pages <ArrowRight className="size-3.5" aria-hidden />
                 </Link>
@@ -610,15 +588,10 @@ function HomePage() {
 
         <section
           id="code"
-          className={cn(
-            PANEL,
-            longQueue ? "@min-[60rem]:col-span-2" : "@min-[60rem]:col-span-3",
-            github.repositories > 0 &&
-              "gap-4 @min-[60rem]:grid @min-[60rem]:grid-cols-2 @min-[60rem]:gap-0",
-          )}
+          className={cn(PANEL, "gap-4 @min-[60rem]:col-span-3")}
           aria-labelledby="code-heading"
         >
-          <div className="min-w-0 @min-[60rem]:pr-6">
+          <div className="min-w-0">
             <div className="flex items-center gap-2">
               <ChartColumn
                 className="size-4.5 shrink-0 text-muted-foreground"
@@ -703,7 +676,7 @@ function HomePage() {
           </div>
 
           {github.repositories > 0 && (
-            <div className="min-w-0 border-t pt-2 @min-[60rem]:border-t-0 @min-[60rem]:border-l @min-[60rem]:pt-0 @min-[60rem]:pl-6">
+            <div className="min-w-0 border-t pt-2">
               {/* Not limited to the week: this says what shipped last. */}
               <div className="flex items-center gap-2">
                 <GitMerge
