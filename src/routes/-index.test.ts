@@ -39,6 +39,13 @@ describe("Home panels", () => {
 });
 
 describe("Home In flight", () => {
+  it("keeps rows at their content height and preserves the page actions", () => {
+    expect(flight).not.toContain("grow");
+    expect(flight).toContain("newPage()");
+    expect(flight).toContain("All pages");
+    expect(flight).toContain("relativeTime(page.updatedAt)");
+  });
+
   it("draws each page's own type glyph and lists every page it is given", () => {
     expect(flight).toContain("<PageTypeTiles icons={page.icons}");
     expect(flight).toMatch(/content\.recent\.map/);
@@ -51,6 +58,11 @@ describe("Home In flight", () => {
 });
 
 describe("Home Nasr card", () => {
+  it("keeps the 40-day figures and leaves the all-time streak off Home", () => {
+    expect(nasr).toContain("<Figures");
+    expect(nasr).not.toMatch(/fajrStreak|Fajr streak|\bBest\b/);
+  });
+
   it("logs on time in one click and offers qada from the menu", () => {
     expect(source).toMatch(/const nextPrayer = prayers\.find/);
     expect(nasr).toMatch(/Log \$\{nextPrayer\[1\]\} as on time/);
