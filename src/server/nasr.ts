@@ -4,16 +4,26 @@ import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import {
   ADHKAR_KEYS,
+  DUA_KEYS,
+  NASR_CONTENT,
   adhkarItemIds,
+  duaTextSchema,
   emptyDay,
+  getToday,
+  isDuaKey,
   optionalItemIds,
   type AdhkarKey,
+  type DuaKey,
+  type DuaText,
   type NasrAdhkarTick,
+  type NasrContent,
   type NasrDay,
   type NasrDayUpdate,
   type Observation,
   type ObservationCreate,
+  type ReorderDuas,
   type ResetResponse,
+  type SaveDua,
   type Settings,
   type SettingsUpdate,
 } from "../lib/nasr";
@@ -49,6 +59,13 @@ CREATE TABLE IF NOT EXISTS nasr_adhkar_ticks (
   item_id TEXT NOT NULL,
   PRIMARY KEY (date, item_id)
 );
+CREATE TABLE IF NOT EXISTS nasr_duas (
+  id TEXT PRIMARY KEY,
+  item_key TEXT NOT NULL,
+  position INTEGER NOT NULL,
+  text TEXT,
+  removed INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS observations (
   id TEXT PRIMARY KEY,
   timestamp TEXT NOT NULL,
@@ -74,6 +91,24 @@ type DayRow = {
   note: string | null;
 };
 
+type TickRow = { practice: string; item_id: string };
+
+/**
+ * A dua Settings has placed, changed or removed. `text` is its wording as
+ * JSON, or null while a shipped dua keeps the wording in the source. A
+ * removed dua keeps its row, so a shipped one stays gone.
+ */
+type DuaRow = {
+  id: string;
+  item_key: string;
+  position: number;
+  text: string | null;
+  removed: number;
+};
+
+/** The practices that could be marked done before their items had ticks. */
+const LEGACY_KEYS = ["morning_adhkar", "evening_adhkar", "ruqyah"] as const;
+
 // Nasr measures a rolling 40-day window, so there is no cycle start date to
 // read. A `cycle_start_date` row left by an older version stays in the file,
 // unread, rather than being deleted out from under a backup.
@@ -89,7 +124,38 @@ function prayer(value: unknown): NasrDay["fajr"] {
     : null;
 }
 
-function normalizeDay(row: DayRow | NasrDay, stored: Set<string>): NasrDay {
+/**
+ * The ticks a day's row stands for. A day logged before item ticks existed
+ * stores none for a practice it marks done, so it counts every item HQ
+ * shipped for it as done. A day that stores ticks is read from them alone,
+ * and a dua added later is never implied. Optional items are never implied
+ * by the row, only by their own tick.
+ */
+function impliedTicks(row: DayRow | NasrDay, ticks: TickRow[]): TickRow[] {
+  return LEGACY_KEYS.filter((key) => {
+    const optional = optionalItemIds(NASR_CONTENT, key);
+    return (
+      asBool(row[key]) &&
+      !ticks.some(
+        (tick) => tick.practice === key && !optional.includes(tick.item_id),
+      )
+    );
+  }).flatMap((key) =>
+    adhkarItemIds(NASR_CONTENT, key).map((item_id) => ({
+      practice: key,
+      item_id,
+    })),
+  );
+}
+
+function normalizeDay(
+  row: DayRow | NasrDay,
+  ticks: TickRow[],
+  content: readonly NasrContent[],
+): NasrDay {
+  const done = new Set(
+    [...ticks, ...impliedTicks(row, ticks)].map((tick) => tick.item_id),
+  );
   return {
     date: row.date,
     fajr: prayer(row.fajr),
@@ -104,19 +170,12 @@ function normalizeDay(row: DayRow | NasrDay, stored: Set<string>): NasrDay {
     night_three_suras: asBool(row.night_three_suras),
     ruqyah: asBool(row.ruqyah),
     daily_duas: asBool(row.daily_duas),
-    // A day logged before item ticks existed stores none, so its row still
-    // shows every item as done. A day that stores ticks is read from them
-    // alone: an item added to the guide later is not done on it. Optional
-    // items are never implied by the row, only by their own tick.
-    adhkar_ticks: ADHKAR_KEYS.flatMap((key) => {
-      const required = adhkarItemIds(key);
-      const fromRow =
-        asBool(row[key]) && !required.some((id) => stored.has(id));
-      return [
-        ...required.filter((id) => fromRow || stored.has(id)),
-        ...optionalItemIds(key).filter((id) => stored.has(id)),
-      ];
-    }),
+    adhkar_ticks: ADHKAR_KEYS.flatMap((key) =>
+      [
+        ...adhkarItemIds(content, key),
+        ...optionalItemIds(content, key),
+      ].filter((id) => done.has(id)),
+    ),
     istighfar_count: row.istighfar_count ?? 0,
     note: row.note ?? null,
   };
@@ -184,29 +243,31 @@ export class NasrStore {
       .prepare("SELECT * FROM nasr_days ORDER BY date")
       .all() as DayRow[];
     const ticks = this.db
-      .prepare("SELECT date, item_id FROM nasr_adhkar_ticks")
-      .all() as { date: string; item_id: string }[];
-    const stored = new Map<string, Set<string>>();
+      .prepare("SELECT date, practice, item_id FROM nasr_adhkar_ticks")
+      .all() as (TickRow & { date: string })[];
+    const stored = new Map<string, TickRow[]>();
     for (const tick of ticks) {
-      const ids = stored.get(tick.date) ?? new Set<string>();
-      ids.add(tick.item_id);
-      stored.set(tick.date, ids);
+      const day = stored.get(tick.date);
+      if (day) day.push(tick);
+      else stored.set(tick.date, [tick]);
     }
+    const content = this.content();
     return rows.map((row) =>
-      normalizeDay(row, stored.get(row.date) ?? new Set<string>()),
+      normalizeDay(row, stored.get(row.date) ?? [], content),
     );
   }
   day(date: string): NasrDay {
+    const { row, ticks } = this.storedDay(date);
+    return normalizeDay(row, ticks, this.content());
+  }
+  private storedDay(date: string) {
     const row = this.db
       .prepare("SELECT * FROM nasr_days WHERE date = ?")
       .get(date) as DayRow | undefined;
     const ticks = this.db
-      .prepare("SELECT item_id FROM nasr_adhkar_ticks WHERE date = ?")
-      .all(date) as { item_id: string }[];
-    return normalizeDay(
-      row ?? emptyDay(date),
-      new Set(ticks.map((tick) => tick.item_id)),
-    );
+      .prepare("SELECT practice, item_id FROM nasr_adhkar_ticks WHERE date = ?")
+      .all(date) as TickRow[];
+    return { row: row ?? emptyDay(date), ticks };
   }
   upsertDay(data: NasrDayUpdate): NasrDay {
     return this.transaction(() => {
@@ -234,17 +295,14 @@ export class NasrStore {
         istighfar_count: pick(data.istighfar_count, existing.istighfar_count),
         note: pick(data.note, existing.note),
       };
+      const marked = ADHKAR_KEYS.filter((key) => data[key] !== undefined);
+      if (marked.length > 0) this.storeImpliedTicks(data.date);
       this.writeDay(merged);
-      for (const key of ADHKAR_KEYS) {
-        if (data[key] !== undefined) {
-          // Marking the practice done or not leaves its optional ticks alone.
-          const optional = optionalItemIds(key);
-          this.writeAdhkarTicks(data.date, key, [
-            ...(data[key] ? adhkarItemIds(key) : []),
-            ...existing.adhkar_ticks.filter((id) => optional.includes(id)),
-          ]);
-        }
-      }
+      const content = this.content();
+      // Marking the practice done or not leaves its optional ticks alone.
+      for (const key of marked)
+        for (const id of adhkarItemIds(content, key))
+          this.writeTick(data.date, key, id, data[key]!);
       return this.day(data.date);
     });
   }
@@ -286,32 +344,175 @@ export class NasrStore {
         day.note,
       );
   }
-  private writeAdhkarTicks(date: string, key: AdhkarKey, ids: string[]) {
-    this.db
-      .prepare("DELETE FROM nasr_adhkar_ticks WHERE date = ? AND practice = ?")
-      .run(date, key);
-    const insert = this.db.prepare(
-      "INSERT INTO nasr_adhkar_ticks (date, practice, item_id) VALUES (?, ?, ?)",
-    );
-    for (const id of ids) insert.run(date, key, id);
+  /**
+   * One item's tick. A day's ticks for a dua since moved or removed are left
+   * as they are, so changing the list never rewrites what was logged.
+   */
+  private writeTick(date: string, practice: string, id: string, done: boolean) {
+    if (done)
+      this.db
+        .prepare(
+          "INSERT INTO nasr_adhkar_ticks (date, practice, item_id) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+        )
+        .run(date, practice, id);
+    else
+      this.db
+        .prepare("DELETE FROM nasr_adhkar_ticks WHERE date = ? AND item_id = ?")
+        .run(date, id);
+  }
+  /** Stores what a day's row stands for, so one of its items can be unticked. */
+  private storeImpliedTicks(date: string) {
+    const { row, ticks } = this.storedDay(date);
+    for (const tick of impliedTicks(row, ticks))
+      this.writeTick(date, tick.practice, tick.item_id, true);
   }
   setAdhkarItem(data: NasrAdhkarTick): NasrDay {
-    const key = ADHKAR_KEYS.find((key) =>
-      [...adhkarItemIds(key), ...optionalItemIds(key)].includes(data.item_id),
-    );
-    if (!key) throw new Error(`Unknown adhkar item: ${data.item_id}`);
     return this.transaction(() => {
-      const existing = this.day(data.date);
-      const ids = adhkarItemIds(key);
-      const tickable = [...ids, ...optionalItemIds(key)];
-      const ticks = new Set(
-        existing.adhkar_ticks.filter((id) => tickable.includes(id)),
+      const content = this.content();
+      const key = ADHKAR_KEYS.find((key) =>
+        [
+          ...adhkarItemIds(content, key),
+          ...optionalItemIds(content, key),
+        ].includes(data.item_id),
       );
-      if (data.done) ticks.add(data.item_id);
-      else ticks.delete(data.item_id);
-      this.writeAdhkarTicks(data.date, key, [...ticks]);
-      this.writeDay({ ...existing, [key]: ids.every((id) => ticks.has(id)) });
+      if (!key) throw new Error(`Unknown adhkar item: ${data.item_id}`);
+      this.storeImpliedTicks(data.date);
+      this.writeTick(data.date, key, data.item_id, data.done);
+      const day = this.day(data.date);
+      // A past day done before a dua joined the list stays done when that dua
+      // is ticked on it.
+      const complete = (data.done && day[key]) || this.allTicked(day, key);
+      this.writeDay({ ...day, [key]: complete });
       return this.day(data.date);
+    });
+  }
+  private allTicked(day: NasrDay, key: AdhkarKey): boolean {
+    return adhkarItemIds(this.content(), key).every((id) =>
+      day.adhkar_ticks.includes(id),
+    );
+  }
+  /**
+   * The guides with the changes made in Settings. Placed duas come first in
+   * their saved order. A shipped dua with no row, such as one added to the
+   * source after the list was changed, follows them.
+   */
+  content(): readonly NasrContent[] {
+    const rows = this.db
+      .prepare("SELECT * FROM nasr_duas ORDER BY position")
+      .all() as DuaRow[];
+    if (rows.length === 0) return NASR_CONTENT;
+    const placed = new Set(rows.map((row) => row.id));
+    const shipped = new Map(NASR_CONTENT.map((item) => [item.id, item]));
+    const list = (key: DuaKey): NasrContent[] => [
+      ...rows
+        .filter((row) => row.item_key === key && !row.removed)
+        .flatMap((row) => {
+          const text: DuaText | undefined = row.text
+            ? (JSON.parse(row.text) as DuaText)
+            : shipped.get(row.id);
+          return text
+            ? [{ ...text, id: row.id, item_key: key, sort_order: 0 }]
+            : [];
+        }),
+      ...NASR_CONTENT.filter(
+        (item) => item.item_key === key && !placed.has(item.id),
+      ),
+    ];
+    return [
+      ...DUA_KEYS.flatMap((key) =>
+        list(key).map((item, index) => ({
+          ...item,
+          sort_order: (index + 1) * 10,
+        })),
+      ),
+      ...NASR_CONTENT.filter((item) => !isDuaKey(item.item_key)),
+    ];
+  }
+  /** The duas Settings can change, list by list in their order. */
+  duas(): NasrContent[] {
+    return this.content().filter((item) => isDuaKey(item.item_key));
+  }
+  private duaIds(key: DuaKey): string[] {
+    return adhkarItemIds(this.content(), key);
+  }
+  private duaListOf(id: string): DuaKey {
+    const key = this.duas().find((item) => item.id === id)?.item_key;
+    if (!key || !isDuaKey(key))
+      throw new Error("This dua is no longer in your lists.");
+    return key;
+  }
+  /** Saves `ids` as the whole of one list, in that order. */
+  private placeDuas(key: DuaKey, ids: string[]) {
+    const place = this.db.prepare(
+      `INSERT INTO nasr_duas (id, item_key, position) VALUES (?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+         item_key=excluded.item_key, position=excluded.position`,
+    );
+    ids.forEach((id, index) => place.run(id, key, index));
+  }
+  /** A practice is done once every dua in it is, so a list keeps at least one. */
+  private assertNotLast(key: DuaKey) {
+    if (this.duaIds(key).length === 1)
+      throw new Error("A list needs at least one dua. Add another one first.");
+  }
+  /**
+   * Today is still being logged, so its lists are done or not by the duas in
+   * them now. Earlier days keep what they were saved with.
+   */
+  private recountToday(keys: DuaKey[]) {
+    const date = getToday(this.settings().timezone);
+    if (!this.db.prepare("SELECT 1 FROM nasr_days WHERE date = ?").get(date))
+      return;
+    const day = this.day(date);
+    this.writeDay({
+      ...day,
+      ...Object.fromEntries(keys.map((key) => [key, this.allTicked(day, key)])),
+    });
+  }
+  saveDua(data: SaveDua): NasrContent[] {
+    return this.transaction(() => {
+      const from = data.id ? this.duaListOf(data.id) : undefined;
+      const id = data.id ?? `dua-${randomBytes(8).toString("hex")}`;
+      if (from !== data.item_key) {
+        if (from) this.assertNotLast(from);
+        this.placeDuas(data.item_key, [...this.duaIds(data.item_key), id]);
+      } else this.placeDuas(from, this.duaIds(from));
+      const text = JSON.stringify(duaTextSchema.parse(data.text));
+      const shipped = NASR_CONTENT.find((item) => item.id === id);
+      this.db
+        .prepare("UPDATE nasr_duas SET text = ? WHERE id = ?")
+        .run(
+          shipped && JSON.stringify(duaTextSchema.parse(shipped)) === text
+            ? null
+            : text,
+          id,
+        );
+      if (from !== data.item_key)
+        this.recountToday(from ? [from, data.item_key] : [data.item_key]);
+      return this.duas();
+    });
+  }
+  removeDua(id: string): NasrContent[] {
+    return this.transaction(() => {
+      const key = this.duaListOf(id);
+      this.assertNotLast(key);
+      this.placeDuas(key, this.duaIds(key));
+      this.db.prepare("UPDATE nasr_duas SET removed = 1 WHERE id = ?").run(id);
+      this.recountToday([key]);
+      return this.duas();
+    });
+  }
+  reorderDuas({ item_key: key, ids }: ReorderDuas): NasrContent[] {
+    return this.transaction(() => {
+      const current = this.duaIds(key);
+      if (
+        ids.length !== current.length ||
+        new Set(ids).size !== ids.length ||
+        !ids.every((id) => current.includes(id))
+      )
+        throw new Error("This list has changed since it was loaded.");
+      this.placeDuas(key, ids);
+      return this.duas();
     });
   }
   observations(): Observation[] {
@@ -340,6 +541,7 @@ export class NasrStore {
     return {
       exported_at: new Date().toISOString(),
       settings: this.db.prepare("SELECT * FROM settings").all(),
+      duas: this.duas(),
       nasr_days: this.days(),
       observations: this.observations(),
     };

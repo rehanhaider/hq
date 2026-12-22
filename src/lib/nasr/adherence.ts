@@ -131,6 +131,7 @@ export function windowSummary(
   days: NasrDay[],
   today: string,
   istighfarTarget: number,
+  content: readonly NasrContent[],
 ) {
   const windowed = daysInWindow(days, today);
   // Fewer than 40 days logged scores against the days that exist, so a week
@@ -144,7 +145,7 @@ export function windowSummary(
     // Deliberately not windowed. A streak has no denominator, so it never had
     // the mismatch the window exists to fix, and it runs to today.
     fajrStreak: fajrOnTimeStreak(days, today),
-    practiceStreaks: practiceStreaks(days, today),
+    practiceStreaks: practiceStreaks(days, today, content),
     adherence: calculateAdherence(windowed, windowDays, istighfarTarget),
   };
 }

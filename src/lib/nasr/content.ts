@@ -1,4 +1,4 @@
-import type { NasrContent, NasrContentItemKey } from "./schemas";
+import type { DuaKey, NasrContent, NasrContentItemKey } from "./schemas";
 
 type Guide = {
   title: string
@@ -13,12 +13,12 @@ export const NASR_GUIDES: Record<NasrContentItemKey, Guide> = {
   morning_adhkar: {
     title: 'Morning adhkar',
     window: 'After Fajr until sunrise; continue before midday if missed.',
-    summary: 'Work down the list once. The three short suras are the only morning items repeated three times.',
+    summary: 'Work down the list once, repeating each dua as many times as it says.',
   },
   evening_adhkar: {
     title: 'Evening adhkar',
     window: 'After Asr until sunset; continue into the night if missed.',
-    summary: 'The morning set, plus the evening protection invocation at the end.',
+    summary: 'Work down the list once, repeating each dua as many times as it says.',
   },
   night_ayat: {
     title: 'Night recitation',
@@ -38,7 +38,7 @@ export const NASR_GUIDES: Record<NasrContentItemKey, Guide> = {
   daily_duas: {
     title: 'Daily duas',
     window: 'Any time of day.',
-    summary: 'Duas the narrations set no time for. Say each once at a time that suits you.',
+    summary: 'Duas with no set time. Say each at a time that suits you.',
   },
   istighfar: {
     title: 'Istighfar',
@@ -121,6 +121,10 @@ const forGuide = (itemKey: 'morning_adhkar' | 'evening_adhkar') => morningCore.m
 
 const nightSuras = suras.map(({ slug, ...sura }, index) => ({ ...sura, id: `night-sura-${slug}`, item_key: 'night_ayat' as const, repetitions: 'Three times', reference: 'Aisha — Sahih al-Bukhari 5017.', grade: 'sahih' as const, sort_order: 30 + index, note: index === 0 ? 'Cup the hands, recite all three suras, blow lightly, then wipe over the head, face and front of the body. Repeat the complete practice three times.' : null }))
 
+/**
+ * The guides as HQ ships them. Settings can change the morning, evening and
+ * daily duas, so what a page or a write uses is NasrStore.content().
+ */
 export const NASR_CONTENT: readonly NasrContent[] = [
   ...forGuide('morning_adhkar'),
   ...forGuide('evening_adhkar'),
@@ -185,12 +189,19 @@ export const NASR_CONTENT: readonly NasrContent[] = [
 export const ADHKAR_KEYS = ['morning_adhkar', 'evening_adhkar', 'ruqyah', 'daily_duas'] as const
 export type AdhkarKey = (typeof ADHKAR_KEYS)[number]
 
+/** The practices whose duas Settings can add, edit, remove and reorder. */
+export const DUA_KEYS = ['morning_adhkar', 'evening_adhkar', 'daily_duas'] as const satisfies readonly DuaKey[]
+
+export function isDuaKey(key: NasrContentItemKey): key is DuaKey {
+  return DUA_KEYS.some((duaKey) => duaKey === key)
+}
+
 /** The guide items, in display order, that a practice is ticked off by. */
-export function adhkarItemIds(key: AdhkarKey): string[] {
-  return NASR_CONTENT.filter((item) => item.item_key === key && !item.optional).map((item) => item.id)
+export function adhkarItemIds(content: readonly NasrContent[], key: AdhkarKey): string[] {
+  return content.filter((item) => item.item_key === key && !item.optional).map((item) => item.id)
 }
 
 /** A practice's optional guide items, ticked on their own and never needed to complete it. */
-export function optionalItemIds(key: AdhkarKey): string[] {
-  return NASR_CONTENT.filter((item) => item.item_key === key && item.optional).map((item) => item.id)
+export function optionalItemIds(content: readonly NasrContent[], key: AdhkarKey): string[] {
+  return content.filter((item) => item.item_key === key && item.optional).map((item) => item.id)
 }
