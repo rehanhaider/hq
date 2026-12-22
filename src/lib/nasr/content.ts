@@ -1,4 +1,4 @@
-import type { NasrContent, NasrContentItemKey } from "./schemas";
+import type { DuaKey, NasrContent, NasrContentItemKey } from "./schemas";
 
 type Guide = {
   title: string
@@ -13,12 +13,12 @@ export const NASR_GUIDES: Record<NasrContentItemKey, Guide> = {
   morning_adhkar: {
     title: 'Morning adhkar',
     window: 'After Fajr until sunrise; continue before midday if missed.',
-    summary: 'Work down the list once. The three short suras are the only morning items repeated three times.',
+    summary: 'Work down the list once, repeating each dua as many times as it says.',
   },
   evening_adhkar: {
     title: 'Evening adhkar',
     window: 'After Asr until sunset; continue into the night if missed.',
-    summary: 'The morning set, plus the evening protection invocation at the end.',
+    summary: 'Work down the list once, repeating each dua as many times as it says.',
   },
   night_ayat: {
     title: 'Night recitation',
@@ -38,7 +38,7 @@ export const NASR_GUIDES: Record<NasrContentItemKey, Guide> = {
   daily_duas: {
     title: 'Daily duas',
     window: 'Any time of day.',
-    summary: 'Duas the narrations set no time for. Say each once at a time that suits you.',
+    summary: 'Duas with no set time. Say each at a time that suits you.',
   },
   istighfar: {
     title: 'Istighfar',
@@ -121,6 +121,12 @@ const forGuide = (itemKey: 'morning_adhkar' | 'evening_adhkar') => morningCore.m
 
 const nightSuras = suras.map(({ slug, ...sura }, index) => ({ ...sura, id: `night-sura-${slug}`, item_key: 'night_ayat' as const, repetitions: 'Three times', reference: 'Aisha — Sahih al-Bukhari 5017.', grade: 'sahih' as const, sort_order: 30 + index, note: index === 0 ? 'Cup the hands, recite all three suras, blow lightly, then wipe over the head, face and front of the body. Repeat the complete practice three times.' : null }))
 
+/**
+ * The guides as HQ ships them. Settings can change the morning, evening and
+ * daily duas, so what a page or a write uses is NasrStore.content(). An item
+ * added to a practice people already log needs `since`, or the days completed
+ * before it would need it too.
+ */
 export const NASR_CONTENT: readonly NasrContent[] = [
   ...forGuide('morning_adhkar'),
   ...forGuide('evening_adhkar'),
@@ -171,7 +177,7 @@ export const NASR_CONTENT: readonly NasrContent[] = [
     arabic: 'أَعُوذُ بِاللَّهِ مِنْ جَهْدِ الْبَلَاءِ، وَدَرَكِ الشَّقَاءِ، وَسُوءِ الْقَضَاءِ، وَشَمَاتَةِ الْأَعْدَاءِ', transliteration: "A'udhu billahi min jahdil-bala', wa darakish-shaqa', wa su'il-qada', wa shamatatil-a'da'.", meaning: 'I seek refuge in Allah from the hardship of severe trial, from being overtaken by misfortune, from an evil decree, and from the gloating of enemies.', note: null,
   },
   {
-    id: 'dua-work', item_key: 'daily_duas', title: 'Refuge from poverty and injustice', repetitions: 'Once', sort_order: 20, grade: 'sahih', reference: 'Abu Hurayra — Abu Dawud 1544.',
+    id: 'dua-work', item_key: 'daily_duas', since: '2026-12-13', title: 'Refuge from poverty and injustice', repetitions: 'Once', sort_order: 20, grade: 'sahih', reference: 'Abu Hurayra — Abu Dawud 1544.',
     arabic: 'اللَّهُمَّ إِنِّي أَعُوذُ بِكَ مِنَ الْفَقْرِ وَالْقِلَّةِ وَالذِّلَّةِ، وَأَعُوذُ بِكَ مِنْ أَنْ أَظْلِمَ أَوْ أُظْلَمَ', transliteration: "Allahumma inni a'udhu bika minal-faqri wal-qillati wadh-dhillati, wa a'udhu bika min an azlima aw uzlam.", meaning: 'O Allah, I seek refuge in You from poverty, scarcity and humiliation, and I seek refuge in You from wronging others or being wronged.', note: 'Read each morning before going to work. The narration sets no time for it.',
   },
   {
@@ -185,12 +191,41 @@ export const NASR_CONTENT: readonly NasrContent[] = [
 export const ADHKAR_KEYS = ['morning_adhkar', 'evening_adhkar', 'ruqyah', 'daily_duas'] as const
 export type AdhkarKey = (typeof ADHKAR_KEYS)[number]
 
+/** The practices whose duas Settings can add, edit, remove and reorder. */
+export const DUA_KEYS = ['morning_adhkar', 'evening_adhkar', 'daily_duas'] as const satisfies readonly DuaKey[]
+
+export function isDuaKey(key: NasrContentItemKey): key is DuaKey {
+  return DUA_KEYS.some((duaKey) => duaKey === key)
+}
+
 /** The guide items, in display order, that a practice is ticked off by. */
-export function adhkarItemIds(key: AdhkarKey): string[] {
-  return NASR_CONTENT.filter((item) => item.item_key === key && !item.optional).map((item) => item.id)
+export function adhkarItemIds(content: readonly NasrContent[], key: AdhkarKey): string[] {
+  return content.filter((item) => item.item_key === key && !item.optional).map((item) => item.id)
 }
 
 /** A practice's optional guide items, ticked on their own and never needed to complete it. */
-export function optionalItemIds(key: AdhkarKey): string[] {
-  return NASR_CONTENT.filter((item) => item.item_key === key && item.optional).map((item) => item.id)
+export function optionalItemIds(content: readonly NasrContent[], key: AdhkarKey): string[] {
+  return content.filter((item) => item.item_key === key && item.optional).map((item) => item.id)
+}
+
+/**
+ * Whether a practice is done on a day, by the items its list held that day.
+ * One that joined later is never needed, so ticking or unticking it leaves an
+ * earlier day as it was. When every item joined later, ticking them all still
+ * completes the day. Unticking one then does not undo it, because the day may
+ * have been completed with the items since replaced; the practice's own
+ * checkbox does.
+ */
+export function practiceDone(
+  content: readonly NasrContent[],
+  key: AdhkarKey,
+  date: string,
+  ticks: ReadonlySet<string>,
+  was: boolean,
+): boolean {
+  const items = content.filter((item) => item.item_key === key && !item.optional)
+  const due = items.filter((item) => !item.since || item.since <= date)
+  return due.length > 0
+    ? due.every((item) => ticks.has(item.id))
+    : was || items.every((item) => ticks.has(item.id))
 }

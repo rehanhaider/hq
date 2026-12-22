@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute } from "@tanstack/react-router";
 import {
   useMutation,
   useMutationState,
@@ -31,6 +31,7 @@ import { Button } from "@/components/ui/button";
 import {
   NASR_GUIDES,
   dayOrToday,
+  isDuaKey,
   middayPrayerLabel,
   nasrTodaySearchSchema,
   openDayStreak,
@@ -148,7 +149,10 @@ function TodayPage() {
     );
   }
   const data = summary.data;
-  const day = dayQuery.data && withDayWrites(dayQuery.data, pendingWrites);
+  const day =
+    dayQuery.data &&
+    data &&
+    withDayWrites(dayQuery.data, pendingWrites, data.content);
   const history = liveNasrDays(queryClient);
   const logged = prayers.filter(
     ({ key }) => (day?.[key] ?? null) !== null,
@@ -725,7 +729,18 @@ function PracticeGuide({
     ));
   return (
     <div className="-mx-2 rounded-lg bg-background px-2 pb-4 pt-3 sm:mx-0 sm:px-4">
-      <p className="text-xs font-medium text-primary">{guide.window}</p>
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-xs font-medium text-primary">{guide.window}</p>
+        {isDuaKey(itemKey) && (
+          <Link
+            to="/nasr/settings"
+            hash="duas"
+            className="-my-3 inline-flex min-h-11 shrink-0 items-center text-xs font-medium text-primary underline-offset-4 hover:underline"
+          >
+            Edit duas
+          </Link>
+        )}
+      </div>
       <p className="mt-1 text-sm leading-6 text-muted-foreground">
         {guide.summary}
       </p>
@@ -840,20 +855,22 @@ function ContentEntry({
         </p>
       )}
       {item.note && (
-        <p className="mt-3 rounded-lg bg-muted px-3 py-2 text-xs leading-5 text-muted-foreground">
+        <p className="mt-3 whitespace-pre-line rounded-lg bg-muted px-3 py-2 text-xs leading-5 text-muted-foreground">
           {item.note}
         </p>
       )}
-      <div className="mt-4 flex flex-wrap items-start gap-2 border-t pt-3">
-        {item.grade && (
-          <span className="rounded-md bg-muted px-2 py-0.5 text-xs uppercase tracking-wide">
-            {item.grade}
-          </span>
-        )}
-        <p className="min-w-0 flex-1 text-xs leading-5 text-muted-foreground">
-          {item.reference}
-        </p>
-      </div>
+      {(item.grade || item.reference) && (
+        <div className="mt-4 flex flex-wrap items-start gap-2 border-t pt-3">
+          {item.grade && (
+            <span className="rounded-md bg-muted px-2 py-0.5 text-xs uppercase tracking-wide">
+              {item.grade}
+            </span>
+          )}
+          <p className="min-w-0 flex-1 text-xs leading-5 text-muted-foreground">
+            {item.reference}
+          </p>
+        </div>
+      )}
     </li>
   );
 }

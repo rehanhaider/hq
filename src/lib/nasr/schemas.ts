@@ -115,7 +115,54 @@ export const nasrContentSchema = z.object({
   note: z.string().nullable(),
   // Ticked on its own and left out of the practice's completion.
   optional: z.boolean().optional(),
+  // The day it joined its list. Absent for one that was always there.
+  since: dateString.optional(),
 });
+
+/** The lists a dua can be in: morning, evening, and the ones with no set time. */
+export const duaKeySchema = nasrContentItemKeySchema.extract([
+  "morning_adhkar",
+  "evening_adhkar",
+  "daily_duas",
+]);
+export type DuaKey = z.infer<typeof duaKeySchema>;
+
+const optionalText = z
+  .string()
+  .trim()
+  .max(5000)
+  .transform((value) => value || null)
+  .nullable();
+
+/** What a dua says, apart from which list it is in and where. */
+export const duaTextSchema = z.object({
+  title: z.string().trim().min(1, "Give the dua a title").max(200),
+  arabic: optionalText,
+  transliteration: optionalText,
+  meaning: optionalText,
+  repetitions: z.string().trim().min(1, "Say how many times it is said").max(100),
+  reference: z.string().trim().max(500),
+  grade: evidenceGradeSchema.nullable(),
+  note: optionalText,
+});
+export type DuaText = z.infer<typeof duaTextSchema>;
+
+/** Without an id this adds a dua. With one it edits it, or moves it to another list. */
+export const saveDuaSchema = z.object({
+  id: z.string().min(1).optional(),
+  item_key: duaKeySchema,
+  text: duaTextSchema,
+});
+export type SaveDua = z.infer<typeof saveDuaSchema>;
+
+export const removeDuaSchema = z.object({ id: z.string().min(1) });
+
+/** The whole list in its new order. */
+export const reorderDuasSchema = z.object({
+  item_key: duaKeySchema,
+  ids: z.array(z.string().min(1)).min(1),
+});
+export type ReorderDuas = z.infer<typeof reorderDuasSchema>;
 
 export const settingsSchema = z.object({
   timezone: z.string().default("Asia/Kolkata"),

@@ -2,7 +2,14 @@ import { afterEach, describe, expect, it } from "vitest";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { adhkarItemIds, optionalItemIds } from "../lib/nasr";
+import {
+  NASR_CONTENT,
+  adhkarItemIds,
+  getToday,
+  optionalItemIds,
+  type DuaKey,
+  type DuaText,
+} from "../lib/nasr";
 import { NasrStore } from "./nasr";
 
 let store: NasrStore;
@@ -21,7 +28,7 @@ describe("nasr store", () => {
   });
   it("ticks one morning item without completing either practice", () => {
     store = new NasrStore(":memory:");
-    const id = adhkarItemIds("morning_adhkar")[0]!;
+    const id = adhkarItemIds(NASR_CONTENT, "morning_adhkar")[0]!;
     const day = store.setAdhkarItem({
       date: "2026-01-01",
       item_id: id,
@@ -33,7 +40,7 @@ describe("nasr store", () => {
   });
   it("completes morning adhkar and preserves the other ticks when unticking", () => {
     store = new NasrStore(":memory:");
-    const ids = adhkarItemIds("morning_adhkar");
+    const ids = adhkarItemIds(NASR_CONTENT, "morning_adhkar");
     expect(ids).toHaveLength(11);
     for (const id of ids) {
       store.setAdhkarItem({ date: "2026-01-01", item_id: id, done: true });
@@ -50,7 +57,7 @@ describe("nasr store", () => {
   });
   it("ticks all morning items from the row and clears partial progress", () => {
     store = new NasrStore(":memory:");
-    const ids = adhkarItemIds("morning_adhkar");
+    const ids = adhkarItemIds(NASR_CONTENT, "morning_adhkar");
     const complete = store.upsertDay({
       date: "2026-01-01",
       morning_adhkar: true,
@@ -71,7 +78,7 @@ describe("nasr store", () => {
   });
   it("preserves partial morning ticks when logging a prayer", () => {
     store = new NasrStore(":memory:");
-    const ids = adhkarItemIds("morning_adhkar").slice(0, 3);
+    const ids = adhkarItemIds(NASR_CONTENT, "morning_adhkar").slice(0, 3);
     for (const id of ids) {
       store.setAdhkarItem({ date: "2026-01-01", item_id: id, done: true });
     }
@@ -83,22 +90,22 @@ describe("nasr store", () => {
   it("adds the daily duas column to a database written before it", () => {
     const path = join(mkdtempSync(join(tmpdir(), "nasr-")), "nasr.sqlite");
     store = new NasrStore(path);
-    store.upsertDay({ date: "2026-01-01", ruqyah: true });
+    store.upsertDay({ date: "2026-12-14", ruqyah: true });
     store.db.exec("ALTER TABLE nasr_days DROP COLUMN daily_duas");
     store.close();
     store = new NasrStore(path);
-    expect(store.day("2026-01-01").ruqyah).toBe(true);
-    const ids = adhkarItemIds("daily_duas");
+    expect(store.day("2026-12-14").ruqyah).toBe(true);
+    const ids = adhkarItemIds(NASR_CONTENT, "daily_duas");
     expect(ids).toHaveLength(2);
     const [first, second] = ids;
     const partial = store.setAdhkarItem({
-      date: "2026-01-01",
+      date: "2026-12-14",
       item_id: first!,
       done: true,
     });
     expect(partial.daily_duas).toBe(false);
     const day = store.setAdhkarItem({
-      date: "2026-01-01",
+      date: "2026-12-14",
       item_id: second!,
       done: true,
     });
@@ -106,7 +113,7 @@ describe("nasr store", () => {
   });
   it("does not read a dua added to the guide later as done on a completed day", () => {
     store = new NasrStore(":memory:");
-    const [first, second] = adhkarItemIds("daily_duas");
+    const [first, second] = adhkarItemIds(NASR_CONTENT, "daily_duas");
     // The day as it was saved while the guide held only the first dua.
     store.db
       .prepare("INSERT INTO nasr_days (date, daily_duas) VALUES (?, 1)")
@@ -132,7 +139,7 @@ describe("nasr store", () => {
   });
   it("expands a legacy completed day and can untick one item", () => {
     store = new NasrStore(":memory:");
-    const ids = adhkarItemIds("morning_adhkar");
+    const ids = adhkarItemIds(NASR_CONTENT, "morning_adhkar");
     store.db
       .prepare("INSERT INTO nasr_days (date, morning_adhkar) VALUES (?, 1)")
       .run("2026-01-01");
@@ -151,7 +158,7 @@ describe("nasr store", () => {
   });
   it("completes all evening items without completing morning adhkar", () => {
     store = new NasrStore(":memory:");
-    const ids = adhkarItemIds("evening_adhkar");
+    const ids = adhkarItemIds(NASR_CONTENT, "evening_adhkar");
     expect(ids).toHaveLength(12);
     for (const id of ids) {
       store.setAdhkarItem({ date: "2026-01-01", item_id: id, done: true });
@@ -176,7 +183,7 @@ describe("nasr store", () => {
   });
   it("ticks self-ruqyah items one at a time like the adhkar", () => {
     store = new NasrStore(":memory:");
-    const ids = adhkarItemIds("ruqyah");
+    const ids = adhkarItemIds(NASR_CONTENT, "ruqyah");
     const first = store.setAdhkarItem({
       date: "2026-01-01",
       item_id: ids[0]!,
@@ -201,8 +208,8 @@ describe("nasr store", () => {
   });
   it("ticks the optional sihr passages without touching self-ruqyah's completion", () => {
     store = new NasrStore(":memory:");
-    const ids = adhkarItemIds("ruqyah");
-    const optional = optionalItemIds("ruqyah");
+    const ids = adhkarItemIds(NASR_CONTENT, "ruqyah");
+    const optional = optionalItemIds(NASR_CONTENT, "ruqyah");
     const first = store.setAdhkarItem({
       date: "2026-01-01",
       item_id: optional[0]!,
@@ -223,8 +230,8 @@ describe("nasr store", () => {
   });
   it("keeps optional ticks when self-ruqyah is marked from its row", () => {
     store = new NasrStore(":memory:");
-    const ids = adhkarItemIds("ruqyah");
-    const optional = optionalItemIds("ruqyah");
+    const ids = adhkarItemIds(NASR_CONTENT, "ruqyah");
+    const optional = optionalItemIds(NASR_CONTENT, "ruqyah");
     store.setAdhkarItem({ date: "2026-01-01", item_id: optional[1]!, done: true });
     expect(
       store.upsertDay({ date: "2026-01-01", ruqyah: true }).adhkar_ticks,
@@ -239,13 +246,13 @@ describe("nasr store", () => {
       .prepare("INSERT INTO nasr_days (date, ruqyah) VALUES (?, 1)")
       .run("2026-01-01");
     expect(store.day("2026-01-01").adhkar_ticks).toEqual(
-      adhkarItemIds("ruqyah"),
+      adhkarItemIds(NASR_CONTENT, "ruqyah"),
     );
   });
   it("returns each date's ticks in morning then evening guide order", () => {
     store = new NasrStore(":memory:");
-    const morning = adhkarItemIds("morning_adhkar");
-    const evening = adhkarItemIds("evening_adhkar");
+    const morning = adhkarItemIds(NASR_CONTENT, "morning_adhkar");
+    const evening = adhkarItemIds(NASR_CONTENT, "evening_adhkar");
     store.setAdhkarItem({
       date: "2026-01-01",
       item_id: evening[0]!,
@@ -267,8 +274,8 @@ describe("nasr store", () => {
   it("counts and deletes adhkar ticks on reset", () => {
     store = new NasrStore(":memory:");
     const ids = [
-      ...adhkarItemIds("morning_adhkar").slice(0, 2),
-      adhkarItemIds("evening_adhkar")[0]!,
+      ...adhkarItemIds(NASR_CONTENT, "morning_adhkar").slice(0, 2),
+      adhkarItemIds(NASR_CONTENT, "evening_adhkar")[0]!,
     ];
     for (const id of ids) {
       store.setAdhkarItem({ date: "2026-01-01", item_id: id, done: true });
@@ -287,7 +294,7 @@ describe("nasr store", () => {
     const before = store.exportCsv();
     store.setAdhkarItem({
       date: "2026-01-01",
-      item_id: adhkarItemIds("morning_adhkar")[0]!,
+      item_id: adhkarItemIds(NASR_CONTENT, "morning_adhkar")[0]!,
       done: true,
     });
     expect(store.exportCsv().split("\n")[0]).toBe(
@@ -297,7 +304,7 @@ describe("nasr store", () => {
   });
   it("reads stored ticks without a day row and ignores removed guide ids", () => {
     store = new NasrStore(":memory:");
-    const id = adhkarItemIds("morning_adhkar")[0]!;
+    const id = adhkarItemIds(NASR_CONTENT, "morning_adhkar")[0]!;
     const insert = store.db.prepare(
       "INSERT INTO nasr_adhkar_ticks (date, practice, item_id) VALUES (?, ?, ?)",
     );
@@ -309,7 +316,7 @@ describe("nasr store", () => {
   });
   it("rolls back a row update if writing its ticks fails", () => {
     store = new NasrStore(":memory:");
-    const id = adhkarItemIds("morning_adhkar")[0]!;
+    const id = adhkarItemIds(NASR_CONTENT, "morning_adhkar")[0]!;
     const existing = store.setAdhkarItem({
       date: "2026-01-01",
       item_id: id,
@@ -326,7 +333,7 @@ describe("nasr store", () => {
   });
   it("rolls back item ticks if writing the day fails", () => {
     store = new NasrStore(":memory:");
-    const ids = adhkarItemIds("morning_adhkar");
+    const ids = adhkarItemIds(NASR_CONTENT, "morning_adhkar");
     const existing = store.upsertDay({
       date: "2026-01-01",
       morning_adhkar: true,
@@ -343,5 +350,238 @@ describe("nasr store", () => {
       }),
     ).toThrow("day write failed");
     expect(store.day("2026-01-01")).toEqual(existing);
+  });
+});
+
+describe("nasr duas", () => {
+  const text = (title: string): DuaText => ({
+    title,
+    arabic: null,
+    transliteration: null,
+    meaning: null,
+    repetitions: "Once",
+    reference: "",
+    grade: null,
+    note: null,
+  });
+  const ids = (key: DuaKey) => adhkarItemIds(store.content(), key);
+  const tick = (date: string, item_id: string, done = true) =>
+    store.setAdhkarItem({ date, item_id, done });
+  /** Adds a dua to a list and returns its id. */
+  const add = (item_key: DuaKey, title: string) => {
+    store.saveDua({ item_key, text: text(title) });
+    return ids(item_key).at(-1)!;
+  };
+  /** After both shipped daily duas had joined their list. */
+  const past = "2026-12-14";
+
+  it("serves the shipped guides until a list is changed", () => {
+    store = new NasrStore(":memory:");
+    expect(store.content()).toBe(NASR_CONTENT);
+  });
+  it("adds a dua to the end of its list and keeps it after a reopen", () => {
+    const path = join(mkdtempSync(join(tmpdir(), "nasr-")), "nasr.sqlite");
+    store = new NasrStore(path);
+    const id = add("daily_duas", "Travel");
+    store.close();
+    store = new NasrStore(path);
+    expect(ids("daily_duas")).toEqual(["dua-calamity", "dua-work", id]);
+    expect(store.content().find((item) => item.id === id)).toMatchObject({
+      title: "Travel",
+      item_key: "daily_duas",
+    });
+    expect(ids("morning_adhkar")).toEqual(
+      adhkarItemIds(NASR_CONTENT, "morning_adhkar"),
+    );
+  });
+  it("edits a shipped dua in place, and drops the edit when it is put back", () => {
+    store = new NasrStore(":memory:");
+    const shipped = NASR_CONTENT.find((item) => item.id === "dua-calamity")!;
+    store.saveDua({
+      id: "dua-calamity",
+      item_key: "daily_duas",
+      text: text("My title"),
+    });
+    expect(ids("daily_duas")).toEqual(["dua-calamity", "dua-work"]);
+    expect(store.duas().find((dua) => dua.id === "dua-calamity")?.title).toBe(
+      "My title",
+    );
+    store.saveDua({ id: "dua-calamity", item_key: "daily_duas", text: shipped });
+    expect(
+      store.db
+        .prepare("SELECT text FROM nasr_duas WHERE id = 'dua-calamity'")
+        .get()?.text,
+    ).toBeNull();
+    expect(store.duas().find((dua) => dua.id === "dua-calamity")).toEqual(
+      shipped,
+    );
+  });
+  it("reorders a list, and refuses an order for a list that has changed", () => {
+    store = new NasrStore(":memory:");
+    store.reorderDuas({
+      item_key: "daily_duas",
+      ids: ["dua-work", "dua-calamity"],
+    });
+    expect(ids("daily_duas")).toEqual(["dua-work", "dua-calamity"]);
+    add("daily_duas", "Travel");
+    for (const stale of [
+      ["dua-calamity", "dua-work"],
+      ["dua-calamity", "dua-work", "dua-work"],
+    ])
+      expect(() =>
+        store.reorderDuas({ item_key: "daily_duas", ids: stale }),
+      ).toThrow("changed since");
+    expect(ids("daily_duas").slice(0, 2)).toEqual(["dua-work", "dua-calamity"]);
+  });
+  it("moves a dua to another list with its ticks", () => {
+    store = new NasrStore(":memory:");
+    store.upsertDay({ date: past, daily_duas: true });
+    const work = store.duas().find((dua) => dua.id === "dua-work")!;
+    store.saveDua({ id: "dua-work", item_key: "morning_adhkar", text: work });
+    expect(ids("daily_duas")).toEqual(["dua-calamity"]);
+    expect(ids("morning_adhkar").at(-1)).toBe("dua-work");
+    expect(store.day(past).daily_duas).toBe(true);
+    expect(store.day(past).adhkar_ticks).toEqual(["dua-work", "dua-calamity"]);
+    // Its tick was logged under the old list and can still be changed.
+    const morning = store.upsertDay({ date: past, morning_adhkar: true });
+    expect(morning.adhkar_ticks).toEqual([
+      ...ids("morning_adhkar"),
+      "dua-calamity",
+    ]);
+    expect(tick(past, "dua-work", false).adhkar_ticks).not.toContain("dua-work");
+  });
+  it("removes a dua without touching the days it was logged on", () => {
+    store = new NasrStore(":memory:");
+    store.upsertDay({ date: past, daily_duas: true });
+    store.removeDua("dua-work");
+    expect(ids("daily_duas")).toEqual(["dua-calamity"]);
+    expect(store.day(past).daily_duas).toBe(true);
+    expect(
+      store.db
+        .prepare("SELECT COUNT(*) AS count FROM nasr_adhkar_ticks")
+        .get()?.count,
+    ).toBe(2);
+    expect(() => tick(past, "dua-work")).toThrow("Unknown adhkar item");
+    expect(() => store.removeDua("dua-work")).toThrow("no longer in your lists");
+  });
+  it("keeps at least one dua in a list", () => {
+    store = new NasrStore(":memory:");
+    store.removeDua("dua-work");
+    expect(() => store.removeDua("dua-calamity")).toThrow("at least one dua");
+    expect(() =>
+      store.saveDua({
+        id: "dua-calamity",
+        item_key: "evening_adhkar",
+        text: text("Moved"),
+      }),
+    ).toThrow("at least one dua");
+    expect(ids("daily_duas")).toEqual(["dua-calamity"]);
+  });
+  it("changes only the duas Settings lists", () => {
+    store = new NasrStore(":memory:");
+    for (const id of ["night-kursi", "ruqyah-fatiha", "istighfar-short"])
+      expect(() => store.removeDua(id)).toThrow("no longer in your lists");
+    expect(store.content()).toBe(NASR_CONTENT);
+  });
+  it("does not read a new dua as done on earlier completed days", () => {
+    store = new NasrStore(":memory:");
+    store.upsertDay({ date: past, daily_duas: true });
+    // A day from before item ticks existed: its row alone says it was done.
+    store.db
+      .prepare("INSERT INTO nasr_days (date, morning_adhkar) VALUES (?, 1)")
+      .run("2025-01-01");
+    const morning = add("morning_adhkar", "Morning");
+    const daily = add("daily_duas", "Travel");
+    // Even once every dua the day was completed with has gone.
+    store.removeDua("dua-calamity");
+    store.removeDua("dua-work");
+    expect(store.day(past).daily_duas).toBe(true);
+    expect(store.day(past).adhkar_ticks).toEqual([]);
+    expect(store.day("2025-01-01").adhkar_ticks).toEqual(
+      adhkarItemIds(NASR_CONTENT, "morning_adhkar"),
+    );
+    expect(store.day("2025-01-01").adhkar_ticks).not.toContain(morning);
+    // Ticking it there adds the tick and leaves the day done.
+    const ticked = tick(past, daily);
+    expect(ticked.adhkar_ticks).toEqual([daily]);
+    expect(ticked.daily_duas).toBe(true);
+    const legacy = tick("2025-01-01", morning);
+    expect(legacy.morning_adhkar).toBe(true);
+    expect(legacy.adhkar_ticks).toEqual(ids("morning_adhkar"));
+  });
+  it("keeps an earlier completed day done through a tick and its undo", () => {
+    store = new NasrStore(":memory:");
+    store.upsertDay({ date: past, daily_duas: true });
+    const added = add("daily_duas", "Travel");
+    for (const id of [added, "dua-work"]) {
+      const start = store.day(past).adhkar_ticks.includes(id);
+      tick(past, id, !start);
+      expect(tick(past, id, start).daily_duas).toBe(true);
+    }
+    // One of the duas that day did hold still counts.
+    expect(tick(past, "dua-work", false).daily_duas).toBe(false);
+    // An earlier day logged for the first time needs only those too.
+    tick("2026-12-15", "dua-work");
+    expect(tick("2026-12-15", "dua-calamity").daily_duas).toBe(true);
+    // Once none of them are listed, ticks never undo the day.
+    tick(past, "dua-work");
+    store.removeDua("dua-calamity");
+    store.removeDua("dua-work");
+    tick(past, added);
+    expect(tick(past, added, false).daily_duas).toBe(true);
+  });
+  it("keeps a day completed before a shipped dua was added done", () => {
+    store = new NasrStore(":memory:");
+    const early = "2026-12-01";
+    const late = "2026-12-14";
+    for (const date of [early, late]) tick(date, "dua-calamity");
+    expect(store.day(early).daily_duas).toBe(true);
+    expect(store.day(late).daily_duas).toBe(false);
+    const added = add("daily_duas", "Travel");
+    // Editing the shipped dua keeps the day it joined.
+    store.saveDua({
+      id: "dua-work",
+      item_key: "daily_duas",
+      text: text("Before work"),
+    });
+    for (const id of [added, "dua-work"])
+      for (const done of [true, false])
+        expect(tick(early, id, done).daily_duas).toBe(true);
+    expect(tick(early, "dua-calamity", false).daily_duas).toBe(false);
+    expect(tick(early, "dua-calamity").daily_duas).toBe(true);
+  });
+  it("completes an earlier day with duas that have all been replaced since", () => {
+    store = new NasrStore(":memory:");
+    const added = [add("daily_duas", "Travel"), add("daily_duas", "Rain")];
+    store.removeDua("dua-calamity");
+    store.removeDua("dua-work");
+    expect(tick(past, added[0]!).daily_duas).toBe(false);
+    expect(tick(past, added[1]!).daily_duas).toBe(true);
+    // The practice's own checkbox clears it.
+    const cleared = store.upsertDay({ date: past, daily_duas: false });
+    expect(cleared.daily_duas).toBe(false);
+    expect(cleared.adhkar_ticks).toEqual([]);
+  });
+  it("recounts today when its lists change", () => {
+    store = new NasrStore(":memory:");
+    const today = getToday(store.settings().timezone);
+    store.upsertDay({ date: today, daily_duas: true, morning_adhkar: true });
+    const id = add("daily_duas", "Travel");
+    expect(store.day(today).daily_duas).toBe(false);
+    expect(store.day(today).morning_adhkar).toBe(true);
+    store.removeDua(id);
+    expect(store.day(today).daily_duas).toBe(true);
+  });
+  it("leaves today without a row when nothing is logged on it", () => {
+    store = new NasrStore(":memory:");
+    add("daily_duas", "Travel");
+    expect(store.days()).toEqual([]);
+  });
+  it("keeps the lists on reset and holds them in the JSON export", () => {
+    store = new NasrStore(":memory:");
+    const id = add("daily_duas", "Travel");
+    store.reset();
+    expect(ids("daily_duas")).toContain(id);
+    expect(store.exportJson().duas.map((dua) => dua.id)).toContain(id);
   });
 });

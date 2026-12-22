@@ -7,6 +7,7 @@ import {
 import {
   getNasr,
   getNasrDay,
+  getNasrDuas,
   getNasrSettings,
   getHome,
   setNasrAdhkarItem,
@@ -14,9 +15,12 @@ import {
 } from "@/server/fns";
 import {
   ADHKAR_KEYS,
+  NASR_CONTENT,
   adhkarItemIds,
   optionalItemIds,
+  practiceDone,
   type NasrAdhkarTick,
+  type NasrContent,
   type NasrDay,
   type NasrDayUpdate,
 } from "@/lib/nasr";
@@ -27,6 +31,7 @@ export const nasrKeys = {
   summary: ["nasr", "summary"] as const,
   day: (date: string) => ["nasr", "day", date] as const,
   settings: ["nasr", "settings"] as const,
+  duas: ["nasr", "duas"] as const,
 };
 
 export const homeQuery = queryOptions({
@@ -54,6 +59,13 @@ export const nasrDayQuery = (date: string) =>
 export const nasrSettingsQuery = queryOptions({
   queryKey: nasrKeys.settings,
   queryFn: () => getNasrSettings(),
+  staleTime: 30000,
+});
+
+/** The duas Settings can change, list by list in their order. */
+export const nasrDuasQuery = queryOptions({
+  queryKey: nasrKeys.duas,
+  queryFn: () => getNasrDuas(),
   staleTime: 30000,
 });
 
@@ -142,20 +154,30 @@ function writeDate(write: IstighfarSave | DayWrite): string {
  * `day` after `write`, by the rules the server applies: NasrStore.upsertDay
  * and NasrStore.setAdhkarItem. Marking a set done or not ticks or clears its
  * required items and leaves its optional ones; ticking an item marks the set
- * done once every required item is ticked.
+ * done once every item its list held that day is ticked.
  */
-export function applyDayWrite(day: NasrDay, write: DayWrite): NasrDay {
+export function applyDayWrite(
+  day: NasrDay,
+  write: DayWrite,
+  content: readonly NasrContent[],
+): NasrDay {
   const ticks = new Set(day.adhkar_ticks);
   let next: NasrDay;
   if (write.kind === "tick") {
     const { item_id: id, done } = write.data;
     const key = ADHKAR_KEYS.find((key) =>
-      [...adhkarItemIds(key), ...optionalItemIds(key)].includes(id),
+      [
+        ...adhkarItemIds(content, key),
+        ...optionalItemIds(content, key),
+      ].includes(id),
     );
     if (!key) return day;
     if (done) ticks.add(id);
     else ticks.delete(id);
-    next = { ...day, [key]: adhkarItemIds(key).every((id) => ticks.has(id)) };
+    next = {
+      ...day,
+      [key]: practiceDone(content, key, day.date, ticks, day[key]),
+    };
   } else {
     const fields = Object.fromEntries(
       Object.entries(write.data).filter(([, value]) => value !== undefined),
@@ -164,16 +186,17 @@ export function applyDayWrite(day: NasrDay, write: DayWrite): NasrDay {
     for (const key of ADHKAR_KEYS) {
       const value = write.data[key];
       if (value === undefined) continue;
-      for (const id of adhkarItemIds(key)) {
+      for (const id of adhkarItemIds(content, key)) {
         if (value) ticks.add(id);
         else ticks.delete(id);
       }
     }
   }
   next.adhkar_ticks = ADHKAR_KEYS.flatMap((key) =>
-    [...adhkarItemIds(key), ...optionalItemIds(key)].filter((id) =>
-      ticks.has(id),
-    ),
+    [
+      ...adhkarItemIds(content, key),
+      ...optionalItemIds(content, key),
+    ].filter((id) => ticks.has(id)),
   );
   return next;
 }
@@ -192,14 +215,20 @@ export const pendingDayWriteFilters = {
 export function withDayWrites(
   day: NasrDay,
   writes: ReadonlyArray<DayWrite | undefined>,
+  content: readonly NasrContent[],
 ): NasrDay {
   return writes.reduce<NasrDay>(
     (current, write) =>
       write && write.data.date === day.date
-        ? applyDayWrite(current, write)
+        ? applyDayWrite(current, write, content)
         : current,
     day,
   );
+}
+
+/** The guides as last fetched with the summary, or as shipped before that. */
+function cachedContent(client: QueryClient): readonly NasrContent[] {
+  return client.getQueryData(nasrQuery.queryKey)?.content ?? NASR_CONTENT;
 }
 
 /** The day as Today shows it now, or undefined until it has loaded. */
@@ -213,7 +242,7 @@ export function currentNasrDay(
     .getMutationCache()
     .findAll(pendingDayWriteFilters)
     .map((mutation) => mutation.state.variables as DayWrite | undefined);
-  return withDayWrites(cached, writes);
+  return withDayWrites(cached, writes, cachedContent(client));
 }
 
 /**
@@ -225,6 +254,7 @@ export function currentNasrDay(
  */
 export function liveNasrDays(client: QueryClient): NasrDay[] {
   const summary = client.getQueryState(nasrQuery.queryKey);
+  const content = cachedContent(client);
   const cache = client.getMutationCache();
   const writes = cache
     .findAll(pendingDayWriteFilters)
@@ -244,7 +274,7 @@ export function liveNasrDays(client: QueryClient): NasrDay[] {
       pending.has(cached.date) ||
       query.state.dataUpdatedAt > (summary?.dataUpdatedAt ?? 0)
     ) {
-      const live = withDayWrites(cached, writes);
+      const live = withDayWrites(cached, writes, content);
       rows.set(cached.date, {
         ...live,
         istighfar_count:

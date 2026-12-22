@@ -12,10 +12,12 @@ import { getNasrStore } from "./nasr";
 import { getContentStore } from "./content";
 import { getUploadStore } from "./uploads";
 import {
-  NASR_CONTENT,
   dateString,
   nasrAdhkarTickSchema,
   nasrDayUpdateSchema,
+  removeDuaSchema,
+  reorderDuasSchema,
+  saveDuaSchema,
   getToday,
   resetRequestSchema,
   settingsUpdateSchema,
@@ -47,6 +49,7 @@ function nasrSummary() {
   const settings = nasr.settings();
   const today = getToday(settings.timezone);
   const days = nasr.days();
+  const content = nasr.content();
   return {
     settings,
     today,
@@ -55,8 +58,8 @@ function nasrSummary() {
     // denominator is measured over the rolling window: the last 40 days,
     // ending today.
     days,
-    ...windowSummary(days, today, settings.istighfar_target),
-    content: NASR_CONTENT,
+    ...windowSummary(days, today, settings.istighfar_target, content),
+    content,
   };
 }
 
@@ -110,6 +113,18 @@ export const getNasrSettings = createServerFn({ method: "GET" }).handler(() =>
 export const updateNasrSettings = createServerFn({ method: "POST" })
   .validator(settingsUpdateSchema)
   .handler(({ data }) => getNasrStore().updateSettings(data));
+export const getNasrDuas = createServerFn({ method: "GET" }).handler(() =>
+  getNasrStore().duas(),
+);
+export const saveNasrDua = createServerFn({ method: "POST" })
+  .validator(saveDuaSchema)
+  .handler(({ data }) => getNasrStore().saveDua(data));
+export const removeNasrDua = createServerFn({ method: "POST" })
+  .validator(removeDuaSchema)
+  .handler(({ data }) => getNasrStore().removeDua(data.id));
+export const reorderNasrDuas = createServerFn({ method: "POST" })
+  .validator(reorderDuasSchema)
+  .handler(({ data }) => getNasrStore().reorderDuas(data));
 export const exportNasr = createServerFn({ method: "GET" })
   .validator(z.object({ format: z.enum(["json", "csv"]).catch("json") }))
   .handler(({ data }) =>

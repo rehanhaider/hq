@@ -46,23 +46,25 @@ describe("nasr content reference", () => {
     );
   });
   it("keeps the sihr passages optional and out of self-ruqyah's set", () => {
-    expect(adhkarItemIds("ruqyah")).toHaveLength(8);
-    expect(optionalItemIds("ruqyah")).toEqual([
+    expect(adhkarItemIds(NASR_CONTENT, "ruqyah")).toHaveLength(8);
+    expect(optionalItemIds(NASR_CONTENT, "ruqyah")).toEqual([
       "ruqyah-sihr-araf",
       "ruqyah-sihr-yunus",
       "ruqyah-sihr-taha",
     ]);
     for (const key of ["morning_adhkar", "evening_adhkar", "daily_duas"] as const)
-      expect(optionalItemIds(key)).toEqual([]);
+      expect(optionalItemIds(NASR_CONTENT, key)).toEqual([]);
     expect(NASR_GUIDES.ruqyah.optional).toBeDefined();
   });
   it("lists the dua read before work after the refuge from calamity", () => {
-    expect(adhkarItemIds("daily_duas")).toEqual(["dua-calamity", "dua-work"]);
+    expect(adhkarItemIds(NASR_CONTENT, "daily_duas")).toEqual(["dua-calamity", "dua-work"]);
     const dua = NASR_CONTENT.find((item) => item.id === "dua-work")!;
     expect(dua.reference).toBe("Abu Hurayra — Abu Dawud 1544.");
     expect(dua.grade).toBe("sahih");
     expect(dua.repetitions).toBe("Once");
     expect(dua.note).toContain("before going to work");
+    // Shipped on the 12th, so days up to then were complete without it.
+    expect(dua.since).toBe("2026-12-13");
   });
   it("holds every verse of each sihr passage", () => {
     const verses = (id: string) =>

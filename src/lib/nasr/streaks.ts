@@ -1,4 +1,4 @@
-import type { NasrDay, PrayerStatus } from "./schemas";
+import type { NasrContent, NasrDay, PrayerStatus } from "./schemas";
 import { adhkarItemIds } from "./content";
 
 export interface StreakResult {
@@ -126,12 +126,13 @@ export function openDayStreak<TDay extends Pick<NasrDay, "date">>(
 export function practiceStreaks(
   days: PracticeDay[],
   today: string,
+  content: readonly NasrContent[],
 ): PracticeStreaks {
   return {
     morning_adhkar: openDayStreak(days, today, (d) => d.morning_adhkar),
     evening_adhkar: openDayStreak(days, today, (d) => d.evening_adhkar),
     duas: Object.fromEntries(
-      adhkarItemIds("daily_duas").map((id) => [
+      adhkarItemIds(content, "daily_duas").map((id) => [
         id,
         openDayStreak(days, today, (d) => d.adhkar_ticks.includes(id)),
       ]),

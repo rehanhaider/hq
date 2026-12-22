@@ -2,13 +2,17 @@ import { useEffect, useState, type ReactNode } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { exportNasr, resetNasr, updateNasrSettings } from "@/server/fns";
-import { nasrKeys, nasrSettingsQuery } from "@/queries/nasr";
+import { nasrDuasQuery, nasrKeys, nasrSettingsQuery } from "@/queries/nasr";
+import { NasrDuas } from "@/components/NasrDuas";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 export const Route = createFileRoute("/nasr/settings")({
   loader: ({ context }) =>
-    context.queryClient.ensureQueryData(nasrSettingsQuery),
+    Promise.all([
+      context.queryClient.ensureQueryData(nasrSettingsQuery),
+      context.queryClient.ensureQueryData(nasrDuasQuery),
+    ]),
   component: SettingsPage,
 });
 
@@ -137,6 +141,7 @@ function SettingsPage() {
           />
         </div>
       </div>
+      <NasrDuas />
     </div>
   );
 }

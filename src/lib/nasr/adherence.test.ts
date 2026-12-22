@@ -171,8 +171,8 @@ describe("windowSummary with a newly logged day", () => {
 
   it("adds today to the window, the strip, and the figures", () => {
     const days = withDay(before, day);
-    const summary = windowSummary(days, today, 100);
-    expect(windowSummary(before, today, 100).windowDays).toBe(1);
+    const summary = windowSummary(days, today, 100, NASR_CONTENT);
+    expect(windowSummary(before, today, 100, NASR_CONTENT).windowDays).toBe(1);
     expect(summary.windowDays).toBe(2);
     expect(summary.adherence).toEqual(
       calculateAdherence(daysInWindow(days, today), 2, 100),
@@ -186,7 +186,7 @@ describe("windowSummary with a newly logged day", () => {
     const days = withDay(logged, { ...day, dhuhr: "qada" });
     expect(days.map((d) => d.date)).toEqual(["2026-09-07", today]);
     expect(days.at(-1)).toMatchObject({ fajr: "ontime", dhuhr: "qada" });
-    expect(windowSummary(days, today, 100).windowDays).toBe(2);
+    expect(windowSummary(days, today, 100, NASR_CONTENT).windowDays).toBe(2);
   });
 
   it("keeps the list in date order", () => {
@@ -454,13 +454,13 @@ describe("emptyDaysNote", () => {
 
 describe("practiceProgress", () => {
   it("counts the items ticked on Today against each practice's guide", () => {
-    const morning = adhkarItemIds("morning_adhkar");
-    const ruqyah = adhkarItemIds("ruqyah");
+    const morning = adhkarItemIds(NASR_CONTENT, "morning_adhkar");
+    const ruqyah = adhkarItemIds(NASR_CONTENT, "ruqyah");
     const day = makeDay("2026-10-21", {
       adhkar_ticks: [
         ...morning.slice(0, 3),
         ...ruqyah,
-        ...optionalItemIds("ruqyah"),
+        ...optionalItemIds(NASR_CONTENT, "ruqyah"),
       ],
       ruqyah: true,
       night_baqarah: true,

@@ -1,6 +1,7 @@
 import { MutationObserver, QueryClient } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 import {
+  NASR_CONTENT,
   adhkarItemIds,
   emptyDay,
   optionalItemIds,
@@ -60,7 +61,7 @@ function setup() {
     mutationFn: (write: DayWrite) => {
       sent.push(write);
       return reply(() => {
-        const day = applyDayWrite(server.get(write.data.date)!, write);
+        const day = applyDayWrite(server.get(write.data.date)!, write, NASR_CONTENT);
         server.set(write.data.date, day);
         return day;
       });
@@ -119,9 +120,9 @@ function setup() {
 describe("applyDayWrite", () => {
   it("matches what the server stores for each write", () => {
     const store = new NasrStore(":memory:");
-    const morning = adhkarItemIds("morning_adhkar");
-    const evening = adhkarItemIds("evening_adhkar");
-    const [sihr] = optionalItemIds("ruqyah");
+    const morning = adhkarItemIds(NASR_CONTENT, "morning_adhkar");
+    const evening = adhkarItemIds(NASR_CONTENT, "evening_adhkar");
+    const [sihr] = optionalItemIds(NASR_CONTENT, "ruqyah");
     const writes: DayWrite[] = [
       { kind: "update", data: { date, fajr: "ontime", night_baqarah: true } },
       { kind: "tick", data: { date, item_id: morning[0]!, done: true } },
@@ -137,7 +138,7 @@ describe("applyDayWrite", () => {
     ];
     let day = store.day(date);
     for (const write of writes) {
-      day = applyDayWrite(day, write);
+      day = applyDayWrite(day, write, NASR_CONTENT);
       const stored =
         write.kind === "tick"
           ? store.setAdhkarItem(write.data)
@@ -147,10 +148,38 @@ describe("applyDayWrite", () => {
   });
 });
 
+describe("applyDayWrite with changed duas", () => {
+  it("matches the server on a day done before a dua joined its list", () => {
+    const store = new NasrStore(":memory:");
+    // After both shipped daily duas had joined their list.
+    const date = "2026-12-14";
+    store.upsertDay({ date, daily_duas: true });
+    store.saveDua({
+      item_key: "daily_duas",
+      text: { ...NASR_CONTENT[0]!, title: "Travel" },
+    });
+    const content = store.content();
+    const added = adhkarItemIds(content, "daily_duas").at(-1)!;
+    let day = store.day(date);
+    expect(day.adhkar_ticks).not.toContain(added);
+    for (const [item_id, done] of [
+      [added, true],
+      ["dua-work", false],
+      ["dua-work", true],
+      [added, false],
+    ] as const) {
+      const data = { date, item_id, done };
+      day = applyDayWrite(day, { kind: "tick", data }, content);
+      expect(day).toEqual(store.setAdhkarItem(data));
+      expect(day.daily_duas).toBe(item_id === added || done);
+    }
+  });
+});
+
 describe("Nasr day writes", () => {
   it("show and build on unsaved ticks when a refetch lands mid-run", async () => {
     const { client, sent, tick, answer } = setup();
-    const [first, second] = adhkarItemIds("morning_adhkar");
+    const [first, second] = adhkarItemIds(NASR_CONTENT, "morning_adhkar");
     tick(date, first!);
     tick(date, second!);
     await answer(1);
@@ -176,7 +205,7 @@ describe("Nasr day writes", () => {
 
   it("refetch once the day has no writes of either kind left", async () => {
     const { tap, tick, answer, invalidated } = setup();
-    const [first] = adhkarItemIds("evening_adhkar");
+    const [first] = adhkarItemIds(NASR_CONTENT, "evening_adhkar");
     tick(date, first!);
     tap(date, 1);
     await answer(1);
@@ -188,7 +217,7 @@ describe("Nasr day writes", () => {
 
   it("keep a failed write's alert when a write queued behind it succeeds", async () => {
     const { tick, answer, shownError } = setup();
-    const [first, second, third] = adhkarItemIds("morning_adhkar");
+    const [first, second, third] = adhkarItemIds(NASR_CONTENT, "morning_adhkar");
     tick(date, first!);
     tick(date, second!);
     await answer(1, new Error("offline"));
@@ -206,7 +235,7 @@ describe("Nasr day writes", () => {
 
   it("keep a failed write's alert after the run moves to another day", async () => {
     const { tick, answer, shownError } = setup();
-    const [first, second] = adhkarItemIds("morning_adhkar");
+    const [first, second] = adhkarItemIds(NASR_CONTENT, "morning_adhkar");
     tick(date, first!);
     tick(dayBefore, first!);
     await answer(1, new Error("offline"));
@@ -228,7 +257,7 @@ describe("liveNasrDays", () => {
 
   it("keeps a left day's queued taps over a newer summary", async () => {
     const { client, tick, answer } = setup();
-    const [first, second] = adhkarItemIds("morning_adhkar");
+    const [first, second] = adhkarItemIds(NASR_CONTENT, "morning_adhkar");
     // Two taps on one day, then the page moves to another before they save.
     tick(dayBefore, first!);
     tick(dayBefore, second!);
@@ -256,7 +285,7 @@ describe("liveNasrDays", () => {
 
   it("keeps a left day's saved taps until the summary refetches", async () => {
     const { client, tick, answer } = setup();
-    const [first, second] = adhkarItemIds("morning_adhkar");
+    const [first, second] = adhkarItemIds(NASR_CONTENT, "morning_adhkar");
     summarize(client, [emptyDay(dayBefore), emptyDay(date)]);
     tick(dayBefore, first!);
     tick(dayBefore, second!);

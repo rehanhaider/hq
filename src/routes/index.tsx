@@ -116,7 +116,12 @@ function HomePage() {
             ...nasr,
             day,
             days,
-            ...windowSummary(days, nasr.today, nasr.settings.istighfar_target),
+            ...windowSummary(
+              days,
+              nasr.today,
+              nasr.settings.istighfar_target,
+              nasr.content,
+            ),
           },
         };
       });
