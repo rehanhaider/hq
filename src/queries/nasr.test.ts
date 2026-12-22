@@ -164,11 +164,12 @@ describe("applyDayWrite with changed duas", () => {
       [added, true],
       ["dua-work", false],
       ["dua-work", true],
+      [added, false],
     ] as const) {
       const data = { date, item_id, done };
       day = applyDayWrite(day, { kind: "tick", data }, content);
       expect(day).toEqual(store.setAdhkarItem(data));
-      expect(day.daily_duas).toBe(done);
+      expect(day.daily_duas).toBe(item_id === added || done);
     }
   });
 });

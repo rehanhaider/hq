@@ -508,6 +508,27 @@ describe("nasr duas", () => {
     expect(legacy.morning_adhkar).toBe(true);
     expect(legacy.adhkar_ticks).toEqual(ids("morning_adhkar"));
   });
+  it("keeps an earlier completed day done through a tick and its undo", () => {
+    store = new NasrStore(":memory:");
+    store.upsertDay({ date: past, daily_duas: true });
+    const added = add("daily_duas", "Travel");
+    for (const id of [added, "dua-work"]) {
+      const start = store.day(past).adhkar_ticks.includes(id);
+      tick(past, id, !start);
+      expect(tick(past, id, start).daily_duas).toBe(true);
+    }
+    // One of the duas that day did hold still counts.
+    expect(tick(past, "dua-work", false).daily_duas).toBe(false);
+    // An earlier day logged for the first time needs only those too.
+    tick("2026-01-02", "dua-work");
+    expect(tick("2026-01-02", "dua-calamity").daily_duas).toBe(true);
+    // Once none of them are listed, ticks leave the day as it was.
+    tick(past, "dua-work");
+    store.removeDua("dua-calamity");
+    store.removeDua("dua-work");
+    tick(past, added);
+    expect(tick(past, added, false).daily_duas).toBe(true);
+  });
   it("recounts today when its lists change", () => {
     store = new NasrStore(":memory:");
     const today = getToday(store.settings().timezone);

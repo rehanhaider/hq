@@ -12,7 +12,7 @@ import {
   getToday,
   isDuaKey,
   optionalItemIds,
-  type AdhkarKey,
+  practiceDone,
   type DuaKey,
   type DuaText,
   type NasrAdhkarTick,
@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS nasr_duas (
   id TEXT PRIMARY KEY,
   item_key TEXT NOT NULL,
   position INTEGER NOT NULL,
+  since TEXT,
   text TEXT,
   removed INTEGER NOT NULL DEFAULT 0
 );
@@ -96,12 +97,14 @@ type TickRow = { practice: string; item_id: string };
 /**
  * A dua Settings has placed, changed or removed. `text` is its wording as
  * JSON, or null while a shipped dua keeps the wording in the source. A
- * removed dua keeps its row, so a shipped one stays gone.
+ * removed dua keeps its row, so a shipped one stays gone. `since` is the day
+ * it was added or moved to its list, or null when it was always there.
  */
 type DuaRow = {
   id: string;
   item_key: string;
   position: number;
+  since: string | null;
   text: string | null;
   removed: number;
 };
@@ -379,17 +382,13 @@ export class NasrStore {
       this.storeImpliedTicks(data.date);
       this.writeTick(data.date, key, data.item_id, data.done);
       const day = this.day(data.date);
-      // A past day done before a dua joined the list stays done when that dua
-      // is ticked on it.
-      const complete = (data.done && day[key]) || this.allTicked(day, key);
-      this.writeDay({ ...day, [key]: complete });
+      const ticks = new Set(day.adhkar_ticks);
+      this.writeDay({
+        ...day,
+        [key]: practiceDone(content, key, day.date, ticks, day[key]),
+      });
       return this.day(data.date);
     });
-  }
-  private allTicked(day: NasrDay, key: AdhkarKey): boolean {
-    return adhkarItemIds(this.content(), key).every((id) =>
-      day.adhkar_ticks.includes(id),
-    );
   }
   /**
    * The guides with the changes made in Settings. Placed duas come first in
@@ -411,7 +410,15 @@ export class NasrStore {
             ? (JSON.parse(row.text) as DuaText)
             : shipped.get(row.id);
           return text
-            ? [{ ...text, id: row.id, item_key: key, sort_order: 0 }]
+            ? [
+                {
+                  ...text,
+                  id: row.id,
+                  item_key: key,
+                  sort_order: 0,
+                  ...(row.since && { since: row.since }),
+                },
+              ]
             : [];
         }),
       ...NASR_CONTENT.filter(
@@ -464,9 +471,16 @@ export class NasrStore {
     if (!this.db.prepare("SELECT 1 FROM nasr_days WHERE date = ?").get(date))
       return;
     const day = this.day(date);
+    const content = this.content();
+    const ticks = new Set(day.adhkar_ticks);
     this.writeDay({
       ...day,
-      ...Object.fromEntries(keys.map((key) => [key, this.allTicked(day, key)])),
+      ...Object.fromEntries(
+        keys.map((key) => [
+          key,
+          practiceDone(content, key, date, ticks, day[key]),
+        ]),
+      ),
     });
   }
   saveDua(data: SaveDua): NasrContent[] {
@@ -476,6 +490,9 @@ export class NasrStore {
       if (from !== data.item_key) {
         if (from) this.assertNotLast(from);
         this.placeDuas(data.item_key, [...this.duaIds(data.item_key), id]);
+        this.db
+          .prepare("UPDATE nasr_duas SET since = ? WHERE id = ?")
+          .run(getToday(this.settings().timezone), id);
       } else this.placeDuas(from, this.duaIds(from));
       const text = JSON.stringify(duaTextSchema.parse(data.text));
       const shipped = NASR_CONTENT.find((item) => item.id === id);

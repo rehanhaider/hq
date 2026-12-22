@@ -14,9 +14,9 @@ import { Input } from "@/components/ui/input";
 import {
   DUA_KEYS,
   NASR_GUIDES,
-  duaKeySchema,
   evidenceGradeSchema,
   isDuaKey,
+  saveDuaSchema,
   type DuaKey,
   type NasrContent,
 } from "@/lib/nasr";
@@ -183,6 +183,7 @@ function DuaForm({
 }) {
   const saved = useSavedDuas();
   const save = useMutation({ mutationFn: saveNasrDua, ...saved });
+  const [invalid, setInvalid] = useState("");
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl">
@@ -199,25 +200,23 @@ function DuaForm({
             const form = new FormData(event.currentTarget);
             const text = (name: string) => String(form.get(name) ?? "");
             const grade = evidenceGradeSchema.safeParse(form.get("grade"));
-            save.mutate(
-              {
-                data: {
-                  id: dua?.id,
-                  item_key: last && dua ? list : duaKeySchema.parse(form.get("list")),
-                  text: {
-                    title: text("title"),
-                    arabic: text("arabic"),
-                    transliteration: text("transliteration"),
-                    meaning: text("meaning"),
-                    repetitions: text("repetitions"),
-                    reference: text("reference"),
-                    grade: grade.success ? grade.data : null,
-                    note: text("note"),
-                  },
-                },
+            const parsed = saveDuaSchema.safeParse({
+              id: dua?.id,
+              item_key: last && dua ? list : form.get("list"),
+              text: {
+                title: text("title"),
+                arabic: text("arabic"),
+                transliteration: text("transliteration"),
+                meaning: text("meaning"),
+                repetitions: text("repetitions"),
+                reference: text("reference"),
+                grade: grade.success ? grade.data : null,
+                note: text("note"),
               },
-              { onSuccess: onClose },
-            );
+            });
+            setInvalid(parsed.error?.issues[0]?.message ?? "");
+            if (parsed.success)
+              save.mutate({ data: parsed.data }, { onSuccess: onClose });
           }}
         >
           <label className="block space-y-1.5">
@@ -304,9 +303,10 @@ function DuaForm({
             </label>
           </div>
           <TextField name="note" label="Note" defaultValue={dua?.note} />
-          {save.isError && (
+          {(invalid || save.isError) && (
             <p role="alert" className="text-sm text-negative">
-              The dua could not be saved. {save.error.message}
+              {invalid ||
+                `The dua could not be saved. ${save.error?.message ?? ""}`}
             </p>
           )}
           <DialogFooter>

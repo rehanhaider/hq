@@ -115,6 +115,8 @@ export const nasrContentSchema = z.object({
   note: z.string().nullable(),
   // Ticked on its own and left out of the practice's completion.
   optional: z.boolean().optional(),
+  // The day Settings put it in its list. Absent for one that was always there.
+  since: dateString.optional(),
 });
 
 /** The lists a dua can be in: morning, evening, and the ones with no set time. */

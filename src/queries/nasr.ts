@@ -18,6 +18,7 @@ import {
   NASR_CONTENT,
   adhkarItemIds,
   optionalItemIds,
+  practiceDone,
   type NasrAdhkarTick,
   type NasrContent,
   type NasrDay,
@@ -153,8 +154,7 @@ function writeDate(write: IstighfarSave | DayWrite): string {
  * `day` after `write`, by the rules the server applies: NasrStore.upsertDay
  * and NasrStore.setAdhkarItem. Marking a set done or not ticks or clears its
  * required items and leaves its optional ones; ticking an item marks the set
- * done once every required item is ticked, and never undoes a set already
- * done.
+ * done once every item its list held that day is ticked.
  */
 export function applyDayWrite(
   day: NasrDay,
@@ -176,9 +176,7 @@ export function applyDayWrite(
     else ticks.delete(id);
     next = {
       ...day,
-      [key]:
-        (done && day[key]) ||
-        adhkarItemIds(content, key).every((id) => ticks.has(id)),
+      [key]: practiceDone(content, key, day.date, ticks, day[key]),
     };
   } else {
     const fields = Object.fromEntries(

@@ -205,3 +205,22 @@ export function adhkarItemIds(content: readonly NasrContent[], key: AdhkarKey): 
 export function optionalItemIds(content: readonly NasrContent[], key: AdhkarKey): string[] {
   return content.filter((item) => item.item_key === key && item.optional).map((item) => item.id)
 }
+
+/**
+ * Whether a practice is done on a day, by the items its list held that day.
+ * One that joined later is never needed, so ticking or unticking it leaves an
+ * earlier day as it was. When every item joined later, nothing here says what
+ * that day needed, and it keeps `was`.
+ */
+export function practiceDone(
+  content: readonly NasrContent[],
+  key: AdhkarKey,
+  date: string,
+  ticks: ReadonlySet<string>,
+  was: boolean,
+): boolean {
+  const due = content.filter(
+    (item) => item.item_key === key && !item.optional && (!item.since || item.since <= date),
+  )
+  return due.length > 0 ? due.every((item) => ticks.has(item.id)) : was
+}
