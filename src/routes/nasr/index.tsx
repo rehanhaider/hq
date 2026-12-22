@@ -855,7 +855,7 @@ function ContentEntry({
         </p>
       )}
       {item.note && (
-        <p className="mt-3 rounded-lg bg-muted px-3 py-2 text-xs leading-5 text-muted-foreground">
+        <p className="mt-3 whitespace-pre-line rounded-lg bg-muted px-3 py-2 text-xs leading-5 text-muted-foreground">
           {item.note}
         </p>
       )}
