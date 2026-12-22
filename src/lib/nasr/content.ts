@@ -123,7 +123,9 @@ const nightSuras = suras.map(({ slug, ...sura }, index) => ({ ...sura, id: `nigh
 
 /**
  * The guides as HQ ships them. Settings can change the morning, evening and
- * daily duas, so what a page or a write uses is NasrStore.content().
+ * daily duas, so what a page or a write uses is NasrStore.content(). An item
+ * added to a practice people already log needs `since`, or the days completed
+ * before it would need it too.
  */
 export const NASR_CONTENT: readonly NasrContent[] = [
   ...forGuide('morning_adhkar'),
@@ -175,7 +177,7 @@ export const NASR_CONTENT: readonly NasrContent[] = [
     arabic: 'أَعُوذُ بِاللَّهِ مِنْ جَهْدِ الْبَلَاءِ، وَدَرَكِ الشَّقَاءِ، وَسُوءِ الْقَضَاءِ، وَشَمَاتَةِ الْأَعْدَاءِ', transliteration: "A'udhu billahi min jahdil-bala', wa darakish-shaqa', wa su'il-qada', wa shamatatil-a'da'.", meaning: 'I seek refuge in Allah from the hardship of severe trial, from being overtaken by misfortune, from an evil decree, and from the gloating of enemies.', note: null,
   },
   {
-    id: 'dua-work', item_key: 'daily_duas', title: 'Refuge from poverty and injustice', repetitions: 'Once', sort_order: 20, grade: 'sahih', reference: 'Abu Hurayra — Abu Dawud 1544.',
+    id: 'dua-work', item_key: 'daily_duas', since: '2026-12-13', title: 'Refuge from poverty and injustice', repetitions: 'Once', sort_order: 20, grade: 'sahih', reference: 'Abu Hurayra — Abu Dawud 1544.',
     arabic: 'اللَّهُمَّ إِنِّي أَعُوذُ بِكَ مِنَ الْفَقْرِ وَالْقِلَّةِ وَالذِّلَّةِ، وَأَعُوذُ بِكَ مِنْ أَنْ أَظْلِمَ أَوْ أُظْلَمَ', transliteration: "Allahumma inni a'udhu bika minal-faqri wal-qillati wadh-dhillati, wa a'udhu bika min an azlima aw uzlam.", meaning: 'O Allah, I seek refuge in You from poverty, scarcity and humiliation, and I seek refuge in You from wronging others or being wronged.', note: 'Read each morning before going to work. The narration sets no time for it.',
   },
   {

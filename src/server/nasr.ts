@@ -98,7 +98,7 @@ type TickRow = { practice: string; item_id: string };
  * A dua Settings has placed, changed or removed. `text` is its wording as
  * JSON, or null while a shipped dua keeps the wording in the source. A
  * removed dua keeps its row, so a shipped one stays gone. `since` is the day
- * it was added or moved to its list, or null when it was always there.
+ * Settings added it or moved it to its list, or null when it did neither.
  */
 type DuaRow = {
   id: string;
@@ -406,9 +406,11 @@ export class NasrStore {
       ...rows
         .filter((row) => row.item_key === key && !row.removed)
         .flatMap((row) => {
+          const source = shipped.get(row.id);
           const text: DuaText | undefined = row.text
             ? (JSON.parse(row.text) as DuaText)
-            : shipped.get(row.id);
+            : source;
+          const since = row.since ?? source?.since;
           return text
             ? [
                 {
@@ -416,7 +418,7 @@ export class NasrStore {
                   id: row.id,
                   item_key: key,
                   sort_order: 0,
-                  ...(row.since && { since: row.since }),
+                  ...(since && { since }),
                 },
               ]
             : [];

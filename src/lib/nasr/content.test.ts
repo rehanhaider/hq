@@ -63,6 +63,8 @@ describe("nasr content reference", () => {
     expect(dua.grade).toBe("sahih");
     expect(dua.repetitions).toBe("Once");
     expect(dua.note).toContain("before going to work");
+    // Shipped on the 12th, so days up to then were complete without it.
+    expect(dua.since).toBe("2026-12-13");
   });
   it("holds every verse of each sihr passage", () => {
     const verses = (id: string) =>

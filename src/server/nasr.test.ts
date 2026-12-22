@@ -90,22 +90,22 @@ describe("nasr store", () => {
   it("adds the daily duas column to a database written before it", () => {
     const path = join(mkdtempSync(join(tmpdir(), "nasr-")), "nasr.sqlite");
     store = new NasrStore(path);
-    store.upsertDay({ date: "2026-01-01", ruqyah: true });
+    store.upsertDay({ date: "2026-12-14", ruqyah: true });
     store.db.exec("ALTER TABLE nasr_days DROP COLUMN daily_duas");
     store.close();
     store = new NasrStore(path);
-    expect(store.day("2026-01-01").ruqyah).toBe(true);
+    expect(store.day("2026-12-14").ruqyah).toBe(true);
     const ids = adhkarItemIds(NASR_CONTENT, "daily_duas");
     expect(ids).toHaveLength(2);
     const [first, second] = ids;
     const partial = store.setAdhkarItem({
-      date: "2026-01-01",
+      date: "2026-12-14",
       item_id: first!,
       done: true,
     });
     expect(partial.daily_duas).toBe(false);
     const day = store.setAdhkarItem({
-      date: "2026-01-01",
+      date: "2026-12-14",
       item_id: second!,
       done: true,
     });
@@ -372,7 +372,8 @@ describe("nasr duas", () => {
     store.saveDua({ item_key, text: text(title) });
     return ids(item_key).at(-1)!;
   };
-  const past = "2026-01-01";
+  /** After both shipped daily duas had joined their list. */
+  const past = "2026-12-14";
 
   it("serves the shipped guides until a list is changed", () => {
     store = new NasrStore(":memory:");
@@ -520,14 +521,34 @@ describe("nasr duas", () => {
     // One of the duas that day did hold still counts.
     expect(tick(past, "dua-work", false).daily_duas).toBe(false);
     // An earlier day logged for the first time needs only those too.
-    tick("2026-01-02", "dua-work");
-    expect(tick("2026-01-02", "dua-calamity").daily_duas).toBe(true);
+    tick("2026-12-15", "dua-work");
+    expect(tick("2026-12-15", "dua-calamity").daily_duas).toBe(true);
     // Once none of them are listed, ticks never undo the day.
     tick(past, "dua-work");
     store.removeDua("dua-calamity");
     store.removeDua("dua-work");
     tick(past, added);
     expect(tick(past, added, false).daily_duas).toBe(true);
+  });
+  it("keeps a day completed before a shipped dua was added done", () => {
+    store = new NasrStore(":memory:");
+    const early = "2026-12-01";
+    const late = "2026-12-14";
+    for (const date of [early, late]) tick(date, "dua-calamity");
+    expect(store.day(early).daily_duas).toBe(true);
+    expect(store.day(late).daily_duas).toBe(false);
+    const added = add("daily_duas", "Travel");
+    // Editing the shipped dua keeps the day it joined.
+    store.saveDua({
+      id: "dua-work",
+      item_key: "daily_duas",
+      text: text("Before work"),
+    });
+    for (const id of [added, "dua-work"])
+      for (const done of [true, false])
+        expect(tick(early, id, done).daily_duas).toBe(true);
+    expect(tick(early, "dua-calamity", false).daily_duas).toBe(false);
+    expect(tick(early, "dua-calamity").daily_duas).toBe(true);
   });
   it("completes an earlier day with duas that have all been replaced since", () => {
     store = new NasrStore(":memory:");

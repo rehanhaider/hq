@@ -151,6 +151,8 @@ describe("applyDayWrite", () => {
 describe("applyDayWrite with changed duas", () => {
   it("matches the server on a day done before a dua joined its list", () => {
     const store = new NasrStore(":memory:");
+    // After both shipped daily duas had joined their list.
+    const date = "2026-12-14";
     store.upsertDay({ date, daily_duas: true });
     store.saveDua({
       item_key: "daily_duas",
