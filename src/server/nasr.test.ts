@@ -522,12 +522,24 @@ describe("nasr duas", () => {
     // An earlier day logged for the first time needs only those too.
     tick("2026-01-02", "dua-work");
     expect(tick("2026-01-02", "dua-calamity").daily_duas).toBe(true);
-    // Once none of them are listed, ticks leave the day as it was.
+    // Once none of them are listed, ticks never undo the day.
     tick(past, "dua-work");
     store.removeDua("dua-calamity");
     store.removeDua("dua-work");
     tick(past, added);
     expect(tick(past, added, false).daily_duas).toBe(true);
+  });
+  it("completes an earlier day with duas that have all been replaced since", () => {
+    store = new NasrStore(":memory:");
+    const added = [add("daily_duas", "Travel"), add("daily_duas", "Rain")];
+    store.removeDua("dua-calamity");
+    store.removeDua("dua-work");
+    expect(tick(past, added[0]!).daily_duas).toBe(false);
+    expect(tick(past, added[1]!).daily_duas).toBe(true);
+    // The practice's own checkbox clears it.
+    const cleared = store.upsertDay({ date: past, daily_duas: false });
+    expect(cleared.daily_duas).toBe(false);
+    expect(cleared.adhkar_ticks).toEqual([]);
   });
   it("recounts today when its lists change", () => {
     store = new NasrStore(":memory:");

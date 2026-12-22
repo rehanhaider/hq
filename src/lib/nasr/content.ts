@@ -209,8 +209,10 @@ export function optionalItemIds(content: readonly NasrContent[], key: AdhkarKey)
 /**
  * Whether a practice is done on a day, by the items its list held that day.
  * One that joined later is never needed, so ticking or unticking it leaves an
- * earlier day as it was. When every item joined later, nothing here says what
- * that day needed, and it keeps `was`.
+ * earlier day as it was. When every item joined later, ticking them all still
+ * completes the day. Unticking one then does not undo it, because the day may
+ * have been completed with the items since replaced; the practice's own
+ * checkbox does.
  */
 export function practiceDone(
   content: readonly NasrContent[],
@@ -219,8 +221,9 @@ export function practiceDone(
   ticks: ReadonlySet<string>,
   was: boolean,
 ): boolean {
-  const due = content.filter(
-    (item) => item.item_key === key && !item.optional && (!item.since || item.since <= date),
-  )
-  return due.length > 0 ? due.every((item) => ticks.has(item.id)) : was
+  const items = content.filter((item) => item.item_key === key && !item.optional)
+  const due = items.filter((item) => !item.since || item.since <= date)
+  return due.length > 0
+    ? due.every((item) => ticks.has(item.id))
+    : was || items.every((item) => ticks.has(item.id))
 }
