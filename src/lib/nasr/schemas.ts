@@ -27,8 +27,7 @@ export const nasrDaySchema = z.object({
   night_three_suras: z.boolean().default(false),
   ruqyah: z.boolean().default(false),
   daily_duas: z.boolean().default(false),
-  // The guide item ids ticked off that day, for morning and evening adhkar,
-  // self-ruqyah and the daily duas.
+  // Individual guide ticks, including separate recitations after each prayer.
   adhkar_ticks: z.array(z.string()).default([]),
   istighfar_count: z.coerce.number().int().min(0).default(0),
   note: z.string().nullable().default(null),
@@ -59,8 +58,11 @@ export const nasrAdhkarTickSchema = z.object({
 });
 export type NasrAdhkarTick = z.infer<typeof nasrAdhkarTickSchema>;
 
-/** The guides Today can open on arrival: the four ticked practices and the night. */
+/** The guides Today can open from Home. */
 export const nasrGuideKeySchema = z.enum([
+  "waking",
+  "after_prayer",
+  "before_sleep",
   "morning_adhkar",
   "evening_adhkar",
   "night",

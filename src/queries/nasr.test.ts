@@ -1,7 +1,10 @@
 import { MutationObserver, QueryClient } from "@tanstack/react-query";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import {
   NASR_CONTENT,
+  nightSuraIds,
+  postPrayerItems,
+  prayers,
   adhkarItemIds,
   emptyDay,
   optionalItemIds,
@@ -118,6 +121,54 @@ function setup() {
 }
 
 describe("applyDayWrite", () => {
+  it("keeps each prayer’s recitations independent across dates and Salah updates", () => {
+    const store = new NasrStore(":memory:");
+    const ids = prayers.flatMap(({ key }) => postPrayerItems(key).map(item => item.id));
+    expect(new Set(ids).size).toBe(30);
+    let day = store.day(date);
+    for (const item_id of [...ids, "waking-praise", "sleep-dua"]) {
+      const data = { date, item_id, done: true };
+      day = applyDayWrite(day, { kind: "tick", data }, NASR_CONTENT);
+      expect(store.setAdhkarItem(data)).toEqual(day);
+    }
+    expect(day.fajr).toBeNull();
+    expect(day.daily_duas).toBe(false);
+    expect(store.day(dayBefore).adhkar_ticks).toEqual([]);
+    day = store.upsertDay({ date, fajr: "ontime", daily_duas: false });
+    const data = { date, item_id: "after-fajr-tasbih", done: false };
+    const updated = store.setAdhkarItem(data);
+    expect(updated).toEqual(applyDayWrite(day, { kind: "tick", data }, NASR_CONTENT));
+    expect(updated.fajr).toBe("ontime");
+    expect(updated.adhkar_ticks).not.toContain(data.item_id);
+    expect(updated.adhkar_ticks).toContain("after-asr-tasbih");
+    expect(updated.adhkar_ticks).toHaveLength(31);
+    store.close();
+  });
+  it("ticks night suras separately and preserves the others on older completed nights", () => {
+    const store = new NasrStore(":memory:");
+    store.db.prepare("INSERT INTO nasr_days (date, night_three_suras) VALUES (?, 1)").run(dayBefore);
+    expect(store.day(dayBefore).adhkar_ticks).toEqual(nightSuraIds);
+    for (const dayDate of [date, dayBefore]) {
+      let day = store.day(dayDate);
+      const tick = (item_id: string, done: boolean) => {
+        const data = { date: dayDate, item_id, done };
+        day = applyDayWrite(day, { kind: "tick", data }, NASR_CONTENT);
+        expect(store.setAdhkarItem(data)).toEqual(day);
+      };
+      if (dayDate === date) {
+        nightSuraIds.forEach((id, index) => {
+          tick(id, true);
+          expect(day.night_three_suras).toBe(index === 2);
+        });
+      }
+      tick("night-sura-falaq", false);
+      expect(day.night_three_suras).toBe(false);
+      expect(day.adhkar_ticks).toEqual(["night-sura-ikhlas", "night-sura-nas"]);
+      tick("night-sura-falaq", true);
+      expect(day.night_three_suras).toBe(true);
+    }
+    store.close();
+  });
   it("matches what the server stores for each write", () => {
     const store = new NasrStore(":memory:");
     const morning = adhkarItemIds(NASR_CONTENT, "morning_adhkar");
@@ -149,10 +200,17 @@ describe("applyDayWrite", () => {
 });
 
 describe("applyDayWrite with changed duas", () => {
+  beforeEach(() => {
+    vi.setSystemTime(new Date("2026-12-26T12:00:00Z"));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("matches the server on a day done before a dua joined its list", () => {
     const store = new NasrStore(":memory:");
     // After both shipped daily duas had joined their list.
-    const date = "2026-12-14";
+    const date = "2026-12-24";
     store.upsertDay({ date, daily_duas: true });
     store.saveDua({
       item_key: "daily_duas",
@@ -164,8 +222,8 @@ describe("applyDayWrite with changed duas", () => {
     expect(day.adhkar_ticks).not.toContain(added);
     for (const [item_id, done] of [
       [added, true],
-      ["dua-work", false],
-      ["dua-work", true],
+      ["dua-tahlil", false],
+      ["dua-tahlil", true],
       [added, false],
     ] as const) {
       const data = { date, item_id, done };

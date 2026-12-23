@@ -3,6 +3,7 @@ import {
   PRACTICE_KEYS,
   SALAH_KEYS,
   calculateAdherence,
+  canClearSavedCompletion,
   dayCompletion,
   daysInWindow,
   emptyDaysNote,
@@ -16,7 +17,7 @@ import {
   windowSummary,
   withDay,
 } from "./adherence";
-import { NASR_CONTENT, adhkarItemIds, optionalItemIds } from "./content";
+import { NASR_CONTENT, adhkarItemIds, optionalItemIds, postPrayerItems } from "./content";
 import { windowDates } from "./dates";
 import { emptyDay } from "./schemas";
 import { fajrOnTimeStreak } from "./streaks";
@@ -458,6 +459,10 @@ describe("practiceProgress", () => {
     const ruqyah = adhkarItemIds(NASR_CONTENT, "ruqyah");
     const day = makeDay("2026-10-21", {
       adhkar_ticks: [
+        "waking-praise",
+        "sleep-takbir",
+        ...postPrayerItems("asr").map(item => item.id),
+        "after-fajr-salam",
         ...morning.slice(0, 3),
         ...ruqyah,
         ...optionalItemIds(NASR_CONTENT, "ruqyah"),
@@ -466,26 +471,21 @@ describe("practiceProgress", () => {
       night_baqarah: true,
     });
     expect(practiceProgress(day, NASR_CONTENT)).toEqual([
+      { key: "waking", label: "When you wake up", complete: true, done: 1, total: 1 },
+      { key: "after_prayer", label: "After every obligatory prayer", complete: false, done: 1, total: 5 },
       {
         key: "morning_adhkar",
         label: "Morning adhkar",
         complete: false,
         done: 3,
-        total: 11,
+        total: 8,
       },
       {
         key: "evening_adhkar",
         label: "Evening adhkar",
         complete: false,
         done: 0,
-        total: 12,
-      },
-      {
-        key: "night",
-        label: "Night recitation",
-        complete: false,
-        done: 1,
-        total: 3,
+        total: 8,
       },
       { key: "ruqyah", label: "Self-ruqyah", complete: true, done: 8, total: 8 },
       {
@@ -495,19 +495,37 @@ describe("practiceProgress", () => {
         done: 0,
         total: 2,
       },
+      {
+        key: "night",
+        label: "Night recitation",
+        complete: false,
+        done: 1,
+        total: 5,
+      },
+      { key: "before_sleep", label: "Before sleep", complete: false, done: 1, total: 4 },
     ]);
   });
 
-  it("calls the night done only when all three recitations are", () => {
+  it("allows clearing a completed historical list only after all replacement ticks are off", () => {
+    const items = NASR_CONTENT.filter(item => item.item_key === "daily_duas");
+    const day = makeDay("2026-12-22", { daily_duas: true });
+    const row = practiceProgress(day, items).find(item => item.key === "daily_duas")!;
+    expect(canClearSavedCompletion(row, day.date, items)).toBe(true);
+    expect(canClearSavedCompletion(row, "2026-12-23", items)).toBe(false);
+    expect(canClearSavedCompletion({ ...row, done: 1 }, day.date, items)).toBe(false);
+    expect(canClearSavedCompletion({ ...row, complete: false }, day.date, items)).toBe(false);
+  });
+
+  it("counts all five recitations on completed nights", () => {
     const day = makeDay("2026-10-21", {
       night_ayat_kursi: true,
       night_baqarah: true,
       night_three_suras: true,
     });
-    expect(practiceProgress(day, NASR_CONTENT)[2]).toMatchObject({
+    expect(practiceProgress(day, NASR_CONTENT).find(row => row.key === "night")).toMatchObject({
       complete: true,
-      done: 3,
-      total: 3,
+      done: 5,
+      total: 5,
     });
   });
 });

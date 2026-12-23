@@ -1,4 +1,4 @@
-import type { DuaKey, NasrContent, NasrContentItemKey } from "./schemas";
+import type { DuaKey, DuaText, NasrContent, NasrContentItemKey } from "./schemas";
 
 type Guide = {
   title: string
@@ -12,18 +12,18 @@ type Guide = {
 export const NASR_GUIDES: Record<NasrContentItemKey, Guide> = {
   morning_adhkar: {
     title: 'Morning adhkar',
-    window: 'After Fajr until sunrise; continue before midday if missed.',
-    summary: 'Work down the list once, repeating each dua as many times as it says.',
+    window: 'Suggested time · After Fajr',
+    summary: 'Use the morning wording when asking for the good of this day.',
   },
   evening_adhkar: {
     title: 'Evening adhkar',
-    window: 'After Asr until sunset; continue into the night if missed.',
-    summary: 'Work down the list once, repeating each dua as many times as it says.',
+    window: 'Suggested time · After Maghrib',
+    summary: 'Use the evening wording when asking for the good of this night.',
   },
   night_ayat: {
     title: 'Night recitation',
     window: 'At bedtime.',
-    summary: 'Three distinct practices, tracked separately so a partial night is still recorded accurately.',
+    summary: 'Tick each recitation as you finish it. The three suras count as complete once all three are ticked.',
   },
   ruqyah: {
     title: 'Self-ruqyah',
@@ -38,7 +38,7 @@ export const NASR_GUIDES: Record<NasrContentItemKey, Guide> = {
   daily_duas: {
     title: 'Daily duas',
     window: 'Any time of day.',
-    summary: 'Duas with no set time. Say each at a time that suits you.',
+    summary: 'Spread the repetitions across the day. Use the Istighfar counter to track forgiveness.',
   },
   istighfar: {
     title: 'Istighfar',
@@ -82,44 +82,132 @@ const baqarahEnding = {
   meaning: 'The Messenger and the believers believe in what was revealed from their Lord. They hear and obey and ask His forgiveness. Allah does not burden a soul beyond its capacity; the verses close with prayers for pardon, forgiveness, mercy and help.',
 }
 
-const morningCore: Omit<NasrContent, 'id' | 'item_key'>[] = [
-  { ...kursi, repetitions: 'Once', reference: "Ubayy ibn Ka'b — an-Nasa'i, 'Amal al-Yawm wa'l-Laylah 960; Sahih at-Targhib 655.", grade: 'sahih', sort_order: 10, note: 'The transmitted morning count is once, not three times.' },
-  ...suras.map(({ slug: _slug, ...sura }, index) => ({ ...sura, repetitions: 'Three times', reference: 'Abdullah ibn Khubayb — Abu Dawud 5082; at-Tirmidhi 3575.', grade: 'sahih' as const, sort_order: 20 + index, note: 'Recite each of the three suras three times.' })),
+export const prayers = [
+  { key: 'fajr', label: 'Fajr' },
+  { key: 'dhuhr', label: 'Dhuhr' },
+  { key: 'asr', label: 'Asr' },
+  { key: 'maghrib', label: 'Maghrib' },
+  { key: 'isha', label: 'Isha' },
+] as const
+
+export type Reading = DuaText & { id: string }
+
+function countedPraise(reference: string): Reading[] {
+  return [
+    { id: 'tasbih', title: 'SubhanAllah', repetitions: '33 times', arabic: 'سُبْحَانَ اللَّهِ', meaning: 'Glory be to Allah.' },
+    { id: 'tahmid', title: 'Alhamdulillah', repetitions: '33 times', arabic: 'الْحَمْدُ لِلَّهِ', meaning: 'All praise belongs to Allah.' },
+    { id: 'takbir', title: 'Allahu Akbar', repetitions: '34 times', arabic: 'اللَّهُ أَكْبَرُ', meaning: 'Allah is the Greatest.' },
+  ].map(item => ({ ...item, reference, grade: 'sahih', transliteration: item.title, note: null }))
+}
+
+export const wakingDuas: Reading[] = [
   {
-    title: 'Sayyid al-Istighfar', repetitions: 'Once', sort_order: 30, grade: 'sahih', reference: 'Shaddad ibn Aws — Sahih al-Bukhari 6306.',
-    arabic: 'اللَّهُمَّ أَنْتَ رَبِّي لَا إِلَهَ إِلَّا أَنْتَ، خَلَقْتَنِي وَأَنَا عَبْدُكَ، وَأَنَا عَلَى عَهْدِكَ وَوَعْدِكَ مَا اسْتَطَعْتُ، أَعُوذُ بِكَ مِنْ شَرِّ مَا صَنَعْتُ، أَبُوءُ لَكَ بِنِعْمَتِكَ عَلَيَّ، وَأَبُوءُ لَكَ بِذَنْبِي فَاغْفِرْ لِي فَإِنَّهُ لَا يَغْفِرُ الذُّنُوبَ إِلَّا أَنْتَ',
-    transliteration: "Allahumma anta Rabbi la ilaha illa anta, khalaqtani wa ana 'abduka, wa ana 'ala 'ahdika wa wa'dika mastata'tu, a'udhu bika min sharri ma sana'tu, abu'u laka bi ni'matika 'alayya, wa abu'u laka bi dhanbi faghfir li fa innahu la yaghfirudh-dhunuba illa anta.",
-    meaning: 'O Allah, You are my Lord; there is no god but You. You created me and I am Your servant. I hold to Your covenant as far as I am able. I seek refuge from the evil I have done, acknowledge Your favour and my sin, and ask Your forgiveness.', note: null,
-  },
-  {
-    title: 'Protection from harm', repetitions: 'Three times', sort_order: 40, grade: 'sahih', reference: 'Uthman ibn Affan — Abu Dawud 5088; at-Tirmidhi 3388; Ibn Majah 3869; al-Bukhari, al-Adab al-Mufrad 660.',
-    arabic: 'بِسْمِ اللَّهِ الَّذِي لَا يَضُرُّ مَعَ اسْمِهِ شَيْءٌ فِي الْأَرْضِ وَلَا فِي السَّمَاءِ وَهُوَ السَّمِيعُ الْعَلِيمُ',
-    transliteration: "Bismillahil-ladhi la yadurru ma'asmihi shay'un fil-ardi wa la fis-sama'i wa Huwas-Sami'ul-'Alim.", meaning: 'In the name of Allah, with whose name nothing on earth or in heaven can cause harm — and He is the All-Hearing, the All-Knowing.', note: null,
-  },
-  {
-    title: 'Contentment with the decree', repetitions: 'Three times', sort_order: 50, grade: 'hasan', reference: 'Abu Salam — Abu Dawud 5072; at-Tirmidhi 3389; Ahmad.',
-    arabic: 'رَضِيتُ بِاللَّهِ رَبًّا، وَبِالْإِسْلَامِ دِينًا، وَبِمُحَمَّدٍ صَلَّى اللَّهُ عَلَيْهِ وَسَلَّمَ نَبِيًّا', transliteration: "Raditu billahi Rabban, wa bil-Islami dinan, wa bi Muhammadin sallallahu 'alayhi wa sallama nabiyyan.", meaning: 'I am content with Allah as Lord, with Islam as religion, and with Muhammad ﷺ as Prophet.', note: null,
-  },
-  {
-    title: 'Sufficiency', repetitions: 'Seven times', sort_order: 60, grade: 'mawquf', reference: "Abu'd-Darda' — Abu Dawud 5081 (mawquf); al-Albani graded the chain hasan.",
-    arabic: 'حَسْبِيَ اللَّهُ لَا إِلَهَ إِلَّا هُوَ عَلَيْهِ تَوَكَّلْتُ وَهُوَ رَبُّ الْعَرْشِ الْعَظِيمِ', transliteration: "Hasbiyallahu la ilaha illa Huwa, 'alayhi tawakkaltu wa Huwa Rabbul-'Arshil-'Azim.", meaning: 'Allah is sufficient for me. There is no god but He. In Him I place my trust, and He is Lord of the Mighty Throne.', note: 'The wording is Qur’an 9:129. The caveat concerns the specific sevenfold promise, whose Abu Dawud chain stops at the Companion.',
-  },
-  {
-    title: 'Pardon and wellbeing', repetitions: 'Once', sort_order: 70, grade: 'sahih', reference: "Ibn Umar — Abu Dawud 5074; Ibn Majah 3871; an-Nasa'i.",
-    arabic: 'اللَّهُمَّ إِنِّي أَسْأَلُكَ الْعَفْوَ وَالْعَافِيَةَ فِي الدُّنْيَا وَالْآخِرَةِ، اللَّهُمَّ إِنِّي أَسْأَلُكَ الْعَفْوَ وَالْعَافِيَةَ فِي دِينِي وَدُنْيَايَ وَأَهْلِي وَمَالِي، اللَّهُمَّ اسْتُرْ عَوْرَاتِي وَآمِنْ رَوْعَاتِي', transliteration: "Allahumma inni as'alukal-'afwa wal-'afiyata fid-dunya wal-akhirah. Allahumma inni as'alukal-'afwa wal-'afiyata fi dini wa dunyaya wa ahli wa mali. Allahummastur 'awrati wa amin raw'ati.", meaning: 'O Allah, I ask You for pardon and wellbeing in this world and the next, in my religion, worldly affairs, family and wealth. Conceal my faults and calm my fears.', note: null,
-  },
-  {
-    title: 'Put all of my affairs in order', repetitions: 'Once', sort_order: 80, grade: 'hasan', reference: "Anas ibn Malik — an-Nasa'i, as-Sunan al-Kubra 6/147; as-Silsilah as-Sahihah 227.",
-    arabic: 'يَا حَيُّ يَا قَيُّومُ بِرَحْمَتِكَ أَسْتَغِيثُ، أَصْلِحْ لِي شَأْنِي كُلَّهُ، وَلَا تَكِلْنِي إِلَى نَفْسِي طَرْفَةَ عَيْنٍ', transliteration: "Ya Hayyu ya Qayyumu bi rahmatika astaghith, aslih li sha'ni kullahu, wa la takilni ila nafsi tarfata 'ayn.", meaning: 'O Ever-Living, O Sustainer, by Your mercy I seek help. Put all of my affairs in order, and do not leave me to myself for even the blink of an eye.', note: null,
-  },
-  {
-    title: 'Tasbih', repetitions: '100 times', sort_order: 90, grade: 'sahih', reference: 'Abu Hurayra — Sahih Muslim 2692.', arabic: 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ', transliteration: 'Subhanallahi wa bihamdih.', meaning: 'Glory be to Allah, and praise Him.', note: null,
+    id: 'waking-praise', title: 'Praise on waking', repetitions: 'No set count',
+    arabic: 'الْحَمْدُ لِلَّهِ الَّذِي أَحْيَانَا بَعْدَ مَا أَمَاتَنَا وَإِلَيْهِ النُّشُورُ',
+    transliteration: "Alhamdulillahil-ladhi ahyana ba‘da ma amatana wa ilayhin-nushur.",
+    meaning: 'All praise belongs to Allah, who brought us to life after causing us to die. To Him we will be raised.',
+    reference: 'Sahih al-Bukhari 6324.', grade: 'sahih', note: null,
   },
 ]
 
-const forGuide = (itemKey: 'morning_adhkar' | 'evening_adhkar') => morningCore.map((item, index) => ({ ...item, id: `${itemKey}-${index + 1}`, item_key: itemKey }))
+export const afterPrayerDuas: Reading[] = [
+  {
+    id: 'istighfar', title: 'Seek forgiveness', repetitions: 'Three times', arabic: 'أَسْتَغْفِرُ اللَّهَ',
+    transliteration: 'Astaghfirullah.', meaning: 'I seek forgiveness from Allah.',
+    reference: 'Sahih Muslim 591.', grade: 'sahih', note: null,
+  },
+  {
+    id: 'salam', title: 'Peace', repetitions: 'No set count',
+    arabic: 'اللَّهُمَّ أَنْتَ السَّلَامُ وَمِنْكَ السَّلَامُ تَبَارَكْتَ ذَا الْجَلَالِ وَالْإِكْرَامِ',
+    transliteration: 'Allahumma antas-salamu wa minkas-salam, tabarakta dhal-jalali wal-ikram.',
+    meaning: 'O Allah, You are Peace, and peace comes from You. Blessed are You, Lord of majesty and honour.',
+    reference: 'Sahih Muslim 591.', grade: 'sahih', note: null,
+  },
+  ...countedPraise('Sahih Muslim 596a.'),
+  { id: 'kursi', ...kursi, repetitions: 'No set count', reference: 'Abu Umamah — an-Nasa’i, as-Sunan al-Kubra 9928.', grade: 'sahih', note: null },
+]
 
-const nightSuras = suras.map(({ slug, ...sura }, index) => ({ ...sura, id: `night-sura-${slug}`, item_key: 'night_ayat' as const, repetitions: 'Three times', reference: 'Aisha — Sahih al-Bukhari 5017.', grade: 'sahih' as const, sort_order: 30 + index, note: index === 0 ? 'Cup the hands, recite all three suras, blow lightly, then wipe over the head, face and front of the body. Repeat the complete practice three times.' : null }))
+export const beforeSleepDuas: Reading[] = [
+  ...countedPraise('Sahih Muslim 2727a.').map(item => ({ ...item, id: 'sleep-' + item.id })),
+  {
+    id: 'sleep-dua', title: 'Dua before sleep', repetitions: 'No set count',
+    arabic: 'بِاسْمِكَ اللَّهُمَّ أَمُوتُ وَأَحْيَا',
+    transliteration: 'Bismika Allahumma amutu wa ahya.',
+    meaning: 'In Your name, O Allah, I die and I live.',
+    reference: 'Sahih al-Bukhari 6324.', grade: 'sahih', note: null,
+  },
+]
+
+export function postPrayerItems(prayer: (typeof prayers)[number]['key']): Reading[] {
+  return afterPrayerDuas.map(item => ({ ...item, id: `after-${prayer}-${item.id}` }))
+}
+
+// Individual ticks with no corresponding prayer status or whole-day flag.
+export const nightSuraIds = suras.map(({ slug }) => `night-sura-${slug}`)
+export const readingIds = [
+  ...wakingDuas,
+  ...prayers.flatMap(({ key }) => postPrayerItems(key)),
+  ...beforeSleepDuas,
+].map(item => item.id).concat(nightSuraIds)
+
+const joined = '2026-12-23'
+
+// Keep the original IDs when changing order. Settings and prayer logs refer to them.
+function forGuide(key: 'morning_adhkar' | 'evening_adhkar'): NasrContent[] {
+  const morning = key === 'morning_adhkar'
+  const opening = morning ? 'أَصْبَحْنَا وَأَصْبَحَ' : 'أَمْسَيْنَا وَأَمْسَى'
+  const period = morning ? 'هَذَا الْيَوْمِ' : 'هَذِهِ اللَّيْلَةِ'
+  const after = morning ? 'بَعْدَهُ' : 'بَعْدَهَا'
+  const time = morning ? 'hadhal-yawmi' : 'hadhihil-laylati'
+  const following = morning ? 'ba‘dahu' : 'ba‘daha'
+  const items: Omit<NasrContent, 'item_key'>[] = [
+    ...suras.map(({ slug: _slug, ...sura }, index) => ({
+      ...sura, id: key + '-' + (index + 2), repetitions: 'Three times',
+      reference: 'Abdullah ibn Khubayb — Abu Dawud 5082, at-Tirmidhi 3575.',
+      grade: 'sahih' as const, sort_order: (index + 1) * 10, note: null,
+    })),
+    {
+      id: key + '-6', title: 'Protection from harm', repetitions: 'Three times', sort_order: 40, grade: 'sahih', reference: 'Uthman ibn Affan — Abu Dawud 5088; at-Tirmidhi 3388; Ibn Majah 3869; al-Bukhari, al-Adab al-Mufrad 660.',
+      arabic: 'بِسْمِ اللَّهِ الَّذِي لَا يَضُرُّ مَعَ اسْمِهِ شَيْءٌ فِي الْأَرْضِ وَلَا فِي السَّمَاءِ وَهُوَ السَّمِيعُ الْعَلِيمُ',
+      transliteration: "Bismillahil-ladhi la yadurru ma'asmihi shay'un fil-ardi wa la fis-sama'i wa Huwas-Sami'ul-'Alim.", meaning: 'In the name of Allah, with whose name nothing on earth or in heaven can cause harm — and He is the All-Hearing, the All-Knowing.', note: null,
+    },
+    {
+      id: key + '-5', title: 'Sayyid al-Istighfar', repetitions: 'No set count', sort_order: 50, grade: 'sahih', reference: 'Shaddad ibn Aws — Sahih al-Bukhari 6306, 6323.',
+      arabic: 'اللَّهُمَّ أَنْتَ رَبِّي لَا إِلَهَ إِلَّا أَنْتَ، خَلَقْتَنِي وَأَنَا عَبْدُكَ، وَأَنَا عَلَى عَهْدِكَ وَوَعْدِكَ مَا اسْتَطَعْتُ، أَعُوذُ بِكَ مِنْ شَرِّ مَا صَنَعْتُ، أَبُوءُ لَكَ بِنِعْمَتِكَ عَلَيَّ، وَأَبُوءُ لَكَ بِذَنْبِي فَاغْفِرْ لِي فَإِنَّهُ لَا يَغْفِرُ الذُّنُوبَ إِلَّا أَنْتَ',
+      transliteration: "Allahumma anta Rabbi la ilaha illa anta, khalaqtani wa ana 'abduka, wa ana 'ala 'ahdika wa wa'dika mastata'tu, a'udhu bika min sharri ma sana'tu, abu'u laka bi ni'matika 'alayya, wa abu'u laka bi dhanbi faghfir li fa innahu la yaghfirudh-dhunuba illa anta.",
+      meaning: 'O Allah, You are my Lord; there is no god but You. You created me and I am Your servant. I hold to Your covenant as far as I am able. I seek refuge from the evil I have done, acknowledge Your favour and my sin, and ask Your forgiveness.', note: null,
+    },
+    {
+      id: key + '-9', title: 'Pardon and wellbeing', repetitions: 'No set count',
+      sort_order: 60, grade: 'sahih', reference: 'Ibn Umar — Abu Dawud 5074.',
+      arabic: 'اللَّهُمَّ إِنِّي أَسْأَلُكَ الْعَافِيَةَ فِي الدُّنْيَا وَالْآخِرَةِ، اللَّهُمَّ إِنِّي أَسْأَلُكَ الْعَفْوَ وَالْعَافِيَةَ فِي دِينِي وَدُنْيَايَ وَأَهْلِي وَمَالِي، اللَّهُمَّ اسْتُرْ عَوْرَاتِي وَآمِنْ رَوْعَاتِي، اللَّهُمَّ احْفَظْنِي مِنْ بَيْنِ يَدَيَّ وَمِنْ خَلْفِي وَعَنْ يَمِينِي وَعَنْ شِمَالِي وَمِنْ فَوْقِي، وَأَعُوذُ بِعَظَمَتِكَ أَنْ أُغْتَالَ مِنْ تَحْتِي',
+      transliteration: "Allahumma inni as’alukal-‘afiyata fid-dunya wal-akhirah. Allahumma inni as’alukal-‘afwa wal-‘afiyata fi dini wa dunyaya wa ahli wa mali. Allahummastur ‘awrati wa amin raw‘ati. Allahummahfazni min bayni yadayya wa min khalfi wa ‘an yamini wa ‘an shimali wa min fawqi, wa a‘udhu bi‘azamatika an ughtala min tahti.",
+      meaning: 'O Allah, I ask You for wellbeing in this world and the next. I ask You for pardon and wellbeing in my faith, worldly affairs, family and wealth. Conceal my faults and calm my fears. Protect me from the front, behind, right, left and above. I seek refuge in Your greatness from being taken unaware from below.', note: null,
+    },
+    {
+      id: key + '-dominion', since: joined, sort_order: 70,
+      title: morning ? 'The good of this day' : 'The good of this night',
+      repetitions: 'No set count', grade: 'sahih',
+      reference: 'Ibn Masud — Sahih Muslim 2723b. Both versions in Hisn al-Muslim 77.',
+      arabic: `${opening} الْمُلْكُ لِلَّهِ وَالْحَمْدُ لِلَّهِ، لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ، رَبِّ أَسْأَلُكَ خَيْرَ مَا فِي ${period} وَخَيْرَ مَا ${after}، وَأَعُوذُ بِكَ مِنْ شَرِّ مَا فِي ${period} وَشَرِّ مَا ${after}، رَبِّ أَعُوذُ بِكَ مِنَ الْكَسَلِ وَسُوءِ الْكِبَرِ، رَبِّ أَعُوذُ بِكَ مِنْ عَذَابٍ فِي النَّارِ وَعَذَابٍ فِي الْقَبْرِ`,
+      transliteration: `${morning ? 'Asbahna wa asbahal' : 'Amsayna wa amsal'}-mulku lillah, walhamdu lillah. La ilaha illallahu wahdahu la sharika lah, lahul-mulku wa lahul-hamd, wa huwa ‘ala kulli shay’in qadir. Rabbi as’aluka khayra ma fi ${time} wa khayra ma ${following}, wa a‘udhu bika min sharri ma fi ${time} wa sharri ma ${following}. Rabbi a‘udhu bika minal-kasali wa su’il-kibar. Rabbi a‘udhu bika min ‘adhabin fin-nari wa ‘adhabin fil-qabr.`,
+      meaning: `We have entered the ${morning ? 'morning' : 'evening'}. All dominion and praise belong to Allah. He alone deserves worship, without partner. His is the dominion and the praise, and He has power over all things. My Lord, I ask You for the good of this ${morning ? 'day' : 'night'} and what follows it. I seek refuge in You from its evil and the evil that follows it, from laziness and the hardships of old age, and from punishment in the Fire and the grave.`,
+      note: null,
+    },
+    {
+      id: key + '-paired-tasbih', since: joined, sort_order: 80, title: 'Tasbih',
+      repetitions: '100 times · personal target', grade: 'sahih',
+      arabic: 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ،\nسُبْحَانَ اللَّهِ الْعَظِيمِ',
+      transliteration: 'SubhanAllahi wa bihamdihi, SubhanAllahil-Azim.',
+      meaning: 'Glory and praise be to Allah. Glory be to Allah, the Magnificent.',
+      reference: 'Abu Hurayra — Sahih al-Bukhari 7563.',
+      note: 'Bukhari records both phrases together. Sahih Muslim 2692 gives 100 repetitions each morning and evening for the first phrase alone.',
+    },
+  ]
+  return items.map(item => ({ ...item, item_key: key }))
+}
+
+const nightSuras = suras.map(({ slug, ...sura }, index) => ({ ...sura, id: `night-sura-${slug}`, item_key: 'night_ayat' as const, repetitions: 'Three times', reference: 'Aisha — Sahih al-Bukhari 5017.', grade: 'sahih' as const, sort_order: 30 + index, note: index === 0 ? 'Cup the hands, blow lightly, recite all three suras, then wipe over the head, face and front of the body. Repeat the complete practice three times.' : null }))
 
 /**
  * The guides as HQ ships them. Settings can change the morning, evening and
@@ -130,12 +218,8 @@ const nightSuras = suras.map(({ slug, ...sura }, index) => ({ ...sura, id: `nigh
 export const NASR_CONTENT: readonly NasrContent[] = [
   ...forGuide('morning_adhkar'),
   ...forGuide('evening_adhkar'),
-  {
-    id: 'evening-protection', item_key: 'evening_adhkar', title: 'Refuge in Allah’s perfect words', repetitions: 'Three times', sort_order: 100, grade: 'sahih', reference: 'Abu Hurayra — at-Tirmidhi 3604; general form in Sahih Muslim 2708–2709.',
-    arabic: 'أَعُوذُ بِكَلِمَاتِ اللَّهِ التَّامَّاتِ مِنْ شَرِّ مَا خَلَقَ', transliteration: "A'udhu bi kalimatillahit-tammati min sharri ma khalaq.", meaning: 'I seek refuge in the perfect words of Allah from the evil of what He has created.', note: 'Specific to the evening set.',
-  },
-  { id: 'night-kursi', item_key: 'night_ayat', ...kursi, repetitions: 'Once', reference: 'Abu Hurayra — Sahih al-Bukhari 2311.', grade: 'sahih', sort_order: 10, note: 'Recite in bed. The narration promises a protector until morning.' },
-  { id: 'night-baqarah', item_key: 'night_ayat', ...baqarahEnding, repetitions: 'Once', reference: 'Abu Mas’ud al-Ansari — Sahih al-Bukhari 5009; Sahih Muslim 807.', grade: 'sahih', sort_order: 20, note: 'Whoever recites these two verses at night, they will suffice him.' },
+  { id: 'night-kursi', item_key: 'night_ayat', ...kursi, repetitions: 'Three times · personal target', reference: 'Abu Hurayra — Sahih al-Bukhari 2311.', grade: 'sahih', sort_order: 10, note: 'The hadith describes reciting this verse at bedtime and gives no repetition count.' },
+  { id: 'night-baqarah', item_key: 'night_ayat', ...baqarahEnding, repetitions: 'No set count', reference: 'Abu Mas’ud al-Ansari — Sahih al-Bukhari 5009.', grade: 'sahih', sort_order: 20, note: 'Whoever recites these two verses at night, they will suffice him.' },
   ...nightSuras,
   {
     id: 'ruqyah-fatiha', item_key: 'ruqyah', title: 'Al-Fatiha (1:1–7)', repetitions: 'Once, unhurried', reference: "Abu Sa'id al-Khudri — Sahih al-Bukhari 5736.", grade: 'sahih', sort_order: 10, note: 'The Prophet ﷺ confirmed Al-Fatiha as ruqyah.',
@@ -173,12 +257,17 @@ export const NASR_CONTENT: readonly NasrContent[] = [
     meaning: 'They said, “Moses, either you throw, or we will be the first to throw.” He said, “No, you throw.” Then, by their magic, their ropes and staffs seemed to him to be moving. Moses felt a fear within himself. We said, “Do not fear. It is you who are superior. Throw what is in your right hand; it will swallow what they have made. What they have made is only a magician’s trick, and a magician does not succeed wherever he goes.”', note: null,
   },
   {
-    id: 'dua-calamity', item_key: 'daily_duas', title: 'Refuge from calamity and misfortune', repetitions: 'Once', sort_order: 10, grade: 'sahih', reference: 'Abu Hurayra — Sahih al-Bukhari 6616, 6347; Sahih Muslim 2707.',
-    arabic: 'أَعُوذُ بِاللَّهِ مِنْ جَهْدِ الْبَلَاءِ، وَدَرَكِ الشَّقَاءِ، وَسُوءِ الْقَضَاءِ، وَشَمَاتَةِ الْأَعْدَاءِ', transliteration: "A'udhu billahi min jahdil-bala', wa darakish-shaqa', wa su'il-qada', wa shamatatil-a'da'.", meaning: 'I seek refuge in Allah from the hardship of severe trial, from being overtaken by misfortune, from an evil decree, and from the gloating of enemies.', note: null,
+    id: 'dua-istighfar', item_key: 'daily_duas', since: joined, title: 'Seek forgiveness',
+    repetitions: '100 times a day', sort_order: 10, grade: 'sahih', reference: 'Sahih Muslim 2702a.',
+    arabic: 'أَسْتَغْفِرُ اللَّهَ', transliteration: 'Astaghfirullah.', meaning: 'I seek forgiveness from Allah.',
+    note: 'The repetitions you record in the Istighfar counter count toward this same total.',
   },
   {
-    id: 'dua-work', item_key: 'daily_duas', since: '2026-12-13', title: 'Refuge from poverty and injustice', repetitions: 'Once', sort_order: 20, grade: 'sahih', reference: 'Abu Hurayra — Abu Dawud 1544.',
-    arabic: 'اللَّهُمَّ إِنِّي أَعُوذُ بِكَ مِنَ الْفَقْرِ وَالْقِلَّةِ وَالذِّلَّةِ، وَأَعُوذُ بِكَ مِنْ أَنْ أَظْلِمَ أَوْ أُظْلَمَ', transliteration: "Allahumma inni a'udhu bika minal-faqri wal-qillati wadh-dhillati, wa a'udhu bika min an azlima aw uzlam.", meaning: 'O Allah, I seek refuge in You from poverty, scarcity and humiliation, and I seek refuge in You from wronging others or being wronged.', note: 'Read each morning before going to work. The narration sets no time for it.',
+    id: 'dua-tahlil', item_key: 'daily_duas', since: joined, title: 'Tahlil',
+    repetitions: '100 times a day', sort_order: 20, grade: 'sahih', reference: 'Abu Hurayra — Sahih al-Bukhari 6403.',
+    arabic: 'لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ، وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ',
+    transliteration: 'La ilaha illallahu wahdahu la sharika lah, lahul-mulku wa lahul-hamd, wa huwa ‘ala kulli shay’in qadir.',
+    meaning: 'Allah alone deserves worship, without partner. All dominion and praise belong to Him, and He has power over all things.', note: null,
   },
   {
     id: 'istighfar-short', item_key: 'istighfar', title: 'Istighfar', repetitions: 'Target: 100 a day', sort_order: 10, grade: 'sahih', reference: 'Sahih Muslim 2702; Sahih al-Bukhari 6307; Abu Dawud 1516.', arabic: 'أَسْتَغْفِرُ اللَّهَ', transliteration: 'Astaghfirullah.', meaning: "I seek Allah's forgiveness.", note: 'Split the count across the day and use the counter rather than estimating.',
@@ -203,6 +292,11 @@ export function adhkarItemIds(content: readonly NasrContent[], key: AdhkarKey): 
   return content.filter((item) => item.item_key === key && !item.optional).map((item) => item.id)
 }
 
+export function visibleTicks(content: readonly NasrContent[], ticks: ReadonlySet<string>): string[] {
+  const ids = ADHKAR_KEYS.flatMap(key => [...adhkarItemIds(content, key), ...optionalItemIds(content, key)])
+  return [...ids, ...readingIds].filter(id => ticks.has(id))
+}
+
 /** A practice's optional guide items, ticked on their own and never needed to complete it. */
 export function optionalItemIds(content: readonly NasrContent[], key: AdhkarKey): string[] {
   return content.filter((item) => item.item_key === key && item.optional).map((item) => item.id)
@@ -213,8 +307,8 @@ export function optionalItemIds(content: readonly NasrContent[], key: AdhkarKey)
  * One that joined later is never needed, so ticking or unticking it leaves an
  * earlier day as it was. When every item joined later, ticking them all still
  * completes the day. Unticking one then does not undo it, because the day may
- * have been completed with the items since replaced; the practice's own
- * checkbox does.
+ * have been completed with the items since replaced; the guide offers an explicit
+ * way to clear that saved completion once all current ticks are off.
  */
 export function practiceDone(
   content: readonly NasrContent[],
