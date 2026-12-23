@@ -222,8 +222,8 @@ describe("applyDayWrite with changed duas", () => {
     expect(day.adhkar_ticks).not.toContain(added);
     for (const [item_id, done] of [
       [added, true],
-      ["dua-tahlil", false],
-      ["dua-tahlil", true],
+      ["dua-work", false],
+      ["dua-work", true],
       [added, false],
     ] as const) {
       const data = { date, item_id, done };

@@ -38,7 +38,7 @@ export const NASR_GUIDES: Record<NasrContentItemKey, Guide> = {
   daily_duas: {
     title: 'Daily duas',
     window: 'Any time of day.',
-    summary: 'Spread the repetitions across the day. Use the Istighfar counter to track forgiveness.',
+    summary: 'Duas with no set time. Say each at a time that suits you.',
   },
   istighfar: {
     title: 'Istighfar',
@@ -257,17 +257,12 @@ export const NASR_CONTENT: readonly NasrContent[] = [
     meaning: 'They said, “Moses, either you throw, or we will be the first to throw.” He said, “No, you throw.” Then, by their magic, their ropes and staffs seemed to him to be moving. Moses felt a fear within himself. We said, “Do not fear. It is you who are superior. Throw what is in your right hand; it will swallow what they have made. What they have made is only a magician’s trick, and a magician does not succeed wherever he goes.”', note: null,
   },
   {
-    id: 'dua-istighfar', item_key: 'daily_duas', since: joined, title: 'Seek forgiveness',
-    repetitions: '100 times a day', sort_order: 10, grade: 'sahih', reference: 'Sahih Muslim 2702a.',
-    arabic: 'أَسْتَغْفِرُ اللَّهَ', transliteration: 'Astaghfirullah.', meaning: 'I seek forgiveness from Allah.',
-    note: 'The repetitions you record in the Istighfar counter count toward this same total.',
+    id: 'dua-calamity', item_key: 'daily_duas', title: 'Refuge from calamity and misfortune', repetitions: 'Once', sort_order: 10, grade: 'sahih', reference: 'Abu Hurayra — Sahih al-Bukhari 6616, 6347; Sahih Muslim 2707.',
+    arabic: 'أَعُوذُ بِاللَّهِ مِنْ جَهْدِ الْبَلَاءِ، وَدَرَكِ الشَّقَاءِ، وَسُوءِ الْقَضَاءِ، وَشَمَاتَةِ الْأَعْدَاءِ', transliteration: "A'udhu billahi min jahdil-bala', wa darakish-shaqa', wa su'il-qada', wa shamatatil-a'da'.", meaning: 'I seek refuge in Allah from the hardship of severe trial, from being overtaken by misfortune, from an evil decree, and from the gloating of enemies.', note: null,
   },
   {
-    id: 'dua-tahlil', item_key: 'daily_duas', since: joined, title: 'Tahlil',
-    repetitions: '100 times a day', sort_order: 20, grade: 'sahih', reference: 'Abu Hurayra — Sahih al-Bukhari 6403.',
-    arabic: 'لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ، وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ',
-    transliteration: 'La ilaha illallahu wahdahu la sharika lah, lahul-mulku wa lahul-hamd, wa huwa ‘ala kulli shay’in qadir.',
-    meaning: 'Allah alone deserves worship, without partner. All dominion and praise belong to Him, and He has power over all things.', note: null,
+    id: 'dua-work', item_key: 'daily_duas', since: '2026-12-13', title: 'Refuge from poverty and injustice', repetitions: 'Once', sort_order: 20, grade: 'sahih', reference: 'Abu Hurayra — Abu Dawud 1544.',
+    arabic: 'اللَّهُمَّ إِنِّي أَعُوذُ بِكَ مِنَ الْفَقْرِ وَالْقِلَّةِ وَالذِّلَّةِ، وَأَعُوذُ بِكَ مِنْ أَنْ أَظْلِمَ أَوْ أُظْلَمَ', transliteration: "Allahumma inni a'udhu bika minal-faqri wal-qillati wadh-dhillati, wa a'udhu bika min an azlima aw uzlam.", meaning: 'O Allah, I seek refuge in You from poverty, scarcity and humiliation, and I seek refuge in You from wronging others or being wronged.', note: 'Read each morning before going to work. The narration sets no time for it.',
   },
   {
     id: 'istighfar-short', item_key: 'istighfar', title: 'Istighfar', repetitions: 'Target: 100 a day', sort_order: 10, grade: 'sahih', reference: 'Sahih Muslim 2702; Sahih al-Bukhari 6307; Abu Dawud 1516.', arabic: 'أَسْتَغْفِرُ اللَّهَ', transliteration: 'Astaghfirullah.', meaning: "I seek Allah's forgiveness.", note: 'Split the count across the day and use the counter rather than estimating.',

@@ -507,7 +507,8 @@ describe("practiceProgress", () => {
   });
 
   it("allows clearing a completed historical list only after all replacement ticks are off", () => {
-    const items = NASR_CONTENT.filter(item => item.item_key === "daily_duas");
+    const items = NASR_CONTENT.filter(item => item.item_key === "daily_duas")
+      .map(item => ({ ...item, since: "2026-12-23" }));
     const day = makeDay("2026-12-22", { daily_duas: true });
     const row = practiceProgress(day, items).find(item => item.key === "daily_duas")!;
     expect(canClearSavedCompletion(row, day.date, items)).toBe(true);

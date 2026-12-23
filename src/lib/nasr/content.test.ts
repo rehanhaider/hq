@@ -80,8 +80,15 @@ describe("nasr content reference", () => {
       expect(optionalItemIds(NASR_CONTENT, key)).toEqual([]);
     expect(NASR_GUIDES.ruqyah.optional).toBeDefined();
   });
-  it("keeps the daily list to forgiveness and tahlil", () => {
-    expect(adhkarItemIds(NASR_CONTENT, "daily_duas")).toEqual(["dua-istighfar", "dua-tahlil"]);
+  it("lists the dua read before work after the refuge from calamity", () => {
+    expect(adhkarItemIds(NASR_CONTENT, "daily_duas")).toEqual(["dua-calamity", "dua-work"]);
+    const dua = NASR_CONTENT.find((item) => item.id === "dua-work")!;
+    expect(dua.reference).toBe("Abu Hurayra — Abu Dawud 1544.");
+    expect(dua.grade).toBe("sahih");
+    expect(dua.repetitions).toBe("Once");
+    expect(dua.note).toContain("before going to work");
+    // Shipped on the 12th, so days up to then were complete without it.
+    expect(dua.since).toBe("2026-12-13");
   });
   it("holds every verse of each sihr passage", () => {
     const verses = (id: string) =>
