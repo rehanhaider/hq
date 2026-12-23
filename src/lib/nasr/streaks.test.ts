@@ -201,28 +201,28 @@ describe("practiceStreaks", () => {
   it("follows the daily duas in the content it is given", () => {
     const added = { ...NASR_CONTENT[0]!, id: "dua-new", item_key: "daily_duas" as const };
     const content = [
-      ...NASR_CONTENT.filter((item) => item.id !== "dua-tahlil"),
+      ...NASR_CONTENT.filter((item) => item.id !== "dua-work"),
       added,
     ];
     const days = [adhkarDay("2025-01-10", { adhkar_ticks: ["dua-new"] })];
     expect(practiceStreaks(days, "2025-01-10", content).duas).toEqual({
-      "dua-istighfar": { current: 0, longest: 0 },
+      "dua-calamity": { current: 0, longest: 0 },
       "dua-new": { current: 1, longest: 1 },
     });
   });
   it("gives each daily dua its own streak from its own tick", () => {
     const days = [
-      adhkarDay("2025-01-09", { adhkar_ticks: ["dua-istighfar"] }),
-      adhkarDay("2025-01-10", { adhkar_ticks: ["dua-istighfar", "dua-tahlil"] }),
+      adhkarDay("2025-01-09", { adhkar_ticks: ["dua-calamity"] }),
+      adhkarDay("2025-01-10", { adhkar_ticks: ["dua-calamity", "dua-work"] }),
     ];
     const streaks = practiceStreaks(days, "2025-01-10", NASR_CONTENT);
     expect(streaks.duas).toEqual({
-      "dua-istighfar": { current: 2, longest: 2 },
-      "dua-tahlil": { current: 1, longest: 1 },
+      "dua-calamity": { current: 2, longest: 2 },
+      "dua-work": { current: 1, longest: 1 },
     });
     expect(practiceStreaks([], "2025-01-10", NASR_CONTENT).duas).toEqual({
-      "dua-istighfar": { current: 0, longest: 0 },
-      "dua-tahlil": { current: 0, longest: 0 },
+      "dua-calamity": { current: 0, longest: 0 },
+      "dua-work": { current: 0, longest: 0 },
     });
   });
 });
