@@ -31,6 +31,10 @@ import { Button } from "@/components/ui/button";
 import {
   NASR_GUIDES,
   ADHKAR_KEYS,
+  practiceProgress,
+  canClearSavedCompletion,
+  emptyDay,
+  type PracticeProgress,
   postPrayerItems,
   prayers,
   type Reading,
@@ -290,54 +294,56 @@ function TodayPage() {
                 Daily practices
               </h2>
               <div className="list">
-                <ReadingGuide
-                  title="When you wake up"
-                  items={wakingDuas}
-                  ticks={day?.adhkar_ticks ?? []}
-                  onTick={tickItem}
-                />
-                <AfterPrayerGuide
-                  date={selected}
-                  ticks={day?.adhkar_ticks ?? []}
-                  onTick={tickItem}
-                />
-                {ADHKAR_KEYS.map((key) => (
-                  <PracticeDisclosure
-                    key={key}
-                    itemKey={key}
-                    openOnArrival={search.guide === key}
-                    complete={day?.[key] ?? false}
-                    streak={
-                      key === "morning_adhkar" || key === "evening_adhkar"
-                        ? data?.practiceStreaks[key]
-                        : undefined
-                    }
-                    itemStreaks={
-                      key === "daily_duas"
-                        ? data?.practiceStreaks.duas
-                        : undefined
-                    }
-                    items={(data?.content ?? []).filter(
-                      (item) => item.item_key === key,
-                    )}
-                    ticks={day?.adhkar_ticks ?? []}
-                    onTickItem={tickItem}
-                  />
-                ))}
-                <PracticeDisclosure
-                  itemKey="night_ayat"
-                  openOnArrival={search.guide === "night"}
-                  complete={!!(day?.night_ayat_kursi && day.night_baqarah && day.night_three_suras)}
-                  items={(data?.content ?? []).filter((item) => item.item_key === "night_ayat")}
-                  ticks={nightTicks}
-                  onTickItem={tickNightItem}
-                />
-                <ReadingGuide
-                  title="Before sleep"
-                  items={beforeSleepDuas}
-                  ticks={day?.adhkar_ticks ?? []}
-                  onTick={tickItem}
-                />
+                {practiceProgress(day ?? emptyDay(selected), data?.content ?? []).map((practice) => {
+                  const { key } = practice;
+                  const openOnArrival = search.guide === key;
+                  const ticks = day?.adhkar_ticks ?? [];
+                  if (key === "waking" || key === "before_sleep") {
+                    return (
+                      <ReadingGuide
+                        key={key}
+                        practice={practice}
+                        openOnArrival={openOnArrival}
+                        items={key === "waking" ? wakingDuas : beforeSleepDuas}
+                        ticks={ticks}
+                        onTick={tickItem}
+                      />
+                    );
+                  }
+                  if (key === "after_prayer") {
+                    return (
+                      <AfterPrayerGuide
+                        key={key}
+                        practice={practice}
+                        openOnArrival={openOnArrival}
+                        date={selected}
+                        ticks={ticks}
+                        onTick={tickItem}
+                      />
+                    );
+                  }
+                  const itemKey = key === "night" ? "night_ayat" : key;
+                  const items = (data?.content ?? []).filter(item => item.item_key === itemKey);
+                  return (
+                    <PracticeDisclosure
+                      key={key}
+                      practice={practice}
+                      itemKey={itemKey}
+                      openOnArrival={openOnArrival}
+                      streak={key === "morning_adhkar" || key === "evening_adhkar"
+                        ? data?.practiceStreaks[key] : undefined}
+                      itemStreaks={key === "daily_duas" ? data?.practiceStreaks.duas : undefined}
+                      items={items}
+                      ticks={key === "night" ? nightTicks : ticks}
+                      onTickItem={key === "night" ? tickNightItem : tickItem}
+                      onClear={key !== "night" && canClearSavedCompletion(practice, selected, items)
+                        ? () => writeDay(() => ({
+                            kind: "update", data: { date: selected, [key]: false },
+                          }))
+                        : undefined}
+                    />
+                  );
+                })}
               </div>
             </section>
           </div>
@@ -566,7 +572,8 @@ function useScrollOnArrival(openOnArrival: boolean) {
 function PracticeDisclosure({
   itemKey,
   openOnArrival,
-  complete,
+  practice,
+  onClear,
   streak,
   itemStreaks,
   items,
@@ -575,7 +582,8 @@ function PracticeDisclosure({
 }: {
   itemKey: NasrContentItemKey;
   openOnArrival: boolean;
-  complete: boolean;
+  practice: PracticeProgress;
+  onClear?: () => void;
   streak?: StreakResult;
   itemStreaks?: Record<string, StreakResult>;
   items: NasrContent[];
@@ -585,8 +593,7 @@ function PracticeDisclosure({
   const [open, setOpen] = useState(openOnArrival);
   const ref = useScrollOnArrival(openOnArrival);
   const guide = NASR_GUIDES[itemKey];
-  const required = items.filter((item) => !item.optional);
-  const done = required.filter((item) => ticks.includes(item.id)).length;
+  const { label, complete, done, total } = practice;
   return (
     <div ref={ref} className="scroll-mt-16">
       <button
@@ -597,10 +604,10 @@ function PracticeDisclosure({
       >
         <span className="min-w-0">
           <span className={`block text-sm font-medium ${complete ? "text-positive" : ""}`}>
-            {guide.title}{" "}
-            {required.length > 0 && (
+            {label}{" "}
+            {total > 0 && (
               <span className="font-mono text-xs font-normal tabular-nums">
-                {done}/{required.length}
+                {done}/{total}
               </span>
             )}
           </span>
@@ -615,6 +622,14 @@ function PracticeDisclosure({
       </button>
       {open && (
         <div className="pt-1 pb-3">
+          {onClear && (
+            <div className="mb-2 rounded-lg bg-muted p-3 text-sm">
+              This day is marked complete. These duas were added later.
+              <Button type="button" variant="outline" className="mt-2 block" onClick={onClear}>
+                Clear saved completion
+              </Button>
+            </div>
+          )}
           <PracticeGuide
             itemKey={itemKey}
             items={items}
@@ -730,9 +745,15 @@ function Readings({ items, ticks, onTick }: ReadingProps) {
   );
 }
 
+type ReadingGuideProps = ReadingProps & {
+  practice: PracticeProgress;
+  openOnArrival: boolean;
+  children?: React.ReactNode;
+};
+
 function AfterPrayerGuide({
-  date, ticks, onTick,
-}: Omit<ReadingProps, "items"> & { date: string }) {
+  date, ticks, onTick, practice, openOnArrival,
+}: Omit<ReadingGuideProps, "items"> & { date: string }) {
   const [selected, setSelected] = useState<(typeof prayers)[number]["key"]>("fajr");
   const groups = prayers.map(({ key, label }) => {
     const items = postPrayerItems(key);
@@ -744,11 +765,10 @@ function AfterPrayerGuide({
     };
   });
   const current = groups.find((group) => group.key === selected)!;
-  const complete = groups.filter((group) => group.done === group.items.length).length;
   return (
     <ReadingGuide
-      title="After every obligatory prayer"
-      progress={`${complete}/${groups.length} prayers`}
+      practice={practice}
+      openOnArrival={openOnArrival}
       items={current.items}
       ticks={ticks}
       onTick={onTick}
@@ -772,12 +792,13 @@ function AfterPrayerGuide({
 }
 
 function ReadingGuide({
-  title, items, ticks, onTick, children, progress,
-}: ReadingProps & { title: string; children?: React.ReactNode; progress?: string }) {
-  const [open, setOpen] = useState(false);
-  const done = items.filter((item) => ticks.includes(item.id)).length;
+  practice, items, ticks, onTick, children, openOnArrival,
+}: ReadingGuideProps) {
+  const [open, setOpen] = useState(openOnArrival);
+  const ref = useScrollOnArrival(openOnArrival);
+  const { label: title, done, total } = practice;
   return (
-    <div>
+    <div ref={ref} className="scroll-mt-16">
       <button
         type="button"
         aria-expanded={open}
@@ -788,7 +809,7 @@ function ReadingGuide({
         <span>
           {title}
           <span className="block text-xs font-normal tabular-nums text-muted-foreground">
-            {progress ?? `${done}/${items.length}`}
+            {done}/{total}{practice.key === "after_prayer" && " prayers"}
           </span>
         </span>
         <GuideLabel open={open} />

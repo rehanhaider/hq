@@ -58,8 +58,11 @@ export const nasrAdhkarTickSchema = z.object({
 });
 export type NasrAdhkarTick = z.infer<typeof nasrAdhkarTickSchema>;
 
-/** The guides Today can open on arrival: the four ticked practices and the night. */
+/** The guides Today can open from Home. */
 export const nasrGuideKeySchema = z.enum([
+  "waking",
+  "after_prayer",
+  "before_sleep",
   "morning_adhkar",
   "evening_adhkar",
   "night",

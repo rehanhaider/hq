@@ -307,8 +307,8 @@ export function optionalItemIds(content: readonly NasrContent[], key: AdhkarKey)
  * One that joined later is never needed, so ticking or unticking it leaves an
  * earlier day as it was. When every item joined later, ticking them all still
  * completes the day. Unticking one then does not undo it, because the day may
- * have been completed with the items since replaced; the practice's own
- * checkbox does.
+ * have been completed with the items since replaced; the guide offers an explicit
+ * way to clear that saved completion once all current ticks are off.
  */
 export function practiceDone(
   content: readonly NasrContent[],

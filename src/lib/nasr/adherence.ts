@@ -1,5 +1,8 @@
 import type { NasrContent, NasrDay, NasrGuideKey } from "./schemas";
-import { nightSuraIds, type AdhkarKey } from "./content";
+import {
+  ADHKAR_KEYS, NASR_GUIDES, adhkarItemIds, beforeSleepDuas, nightSuraIds,
+  postPrayerItems, prayers, wakingDuas,
+} from "./content";
 import { windowDates } from "./dates";
 import { fajrOnTimeStreak, practiceStreaks } from "./streaks";
 
@@ -304,62 +307,48 @@ export type PracticeProgress = {
   total: number;
 };
 
-/**
- * Home's five practice rows, read out of one day. Morning, evening,
- * self-ruqyah and the daily duas count the guide items ticked on Today; the night counts its
- * five recitations.
- */
+/** Shared order, labels and totals for Home and Today. */
 export function practiceProgress(
   day: NasrDay,
   content: readonly NasrContent[],
 ): PracticeProgress[] {
-  const ticked = (itemKey: AdhkarKey) => {
-    const ids = content
-      .filter((item) => item.item_key === itemKey && !item.optional)
-      .map((item) => item.id);
+  const ticks = new Set(day.adhkar_ticks);
+  function progress(key: NasrGuideKey, label: string, marks: boolean[]): PracticeProgress {
     return {
-      done: ids.filter((id) => day.adhkar_ticks.includes(id)).length,
-      total: ids.length,
+      key, label, complete: marks.length > 0 && marks.every(Boolean),
+      done: marks.filter(Boolean).length, total: marks.length,
     };
-  };
-  const night = [
-    day.night_ayat_kursi,
-    day.night_baqarah,
-    ...nightSuraIds.map(id => day.night_three_suras || day.adhkar_ticks.includes(id)),
-  ];
+  }
   return [
-    {
-      key: "morning_adhkar",
-      label: "Morning adhkar",
-      complete: day.morning_adhkar,
-      ...ticked("morning_adhkar"),
-    },
-    {
-      key: "evening_adhkar",
-      label: "Evening adhkar",
-      complete: day.evening_adhkar,
-      ...ticked("evening_adhkar"),
-    },
-    {
-      key: "night",
-      label: "Night recitation",
-      complete: night.every(Boolean),
-      done: night.filter(Boolean).length,
-      total: night.length,
-    },
-    {
-      key: "ruqyah",
-      label: "Self-ruqyah",
-      complete: day.ruqyah,
-      ...ticked("ruqyah"),
-    },
-    {
-      key: "daily_duas",
-      label: "Daily duas",
-      complete: day.daily_duas,
-      ...ticked("daily_duas"),
-    },
+    progress("waking", "When you wake up", wakingDuas.map(item => ticks.has(item.id))),
+    progress("after_prayer", "After every obligatory prayer", prayers.map(({ key }) =>
+      postPrayerItems(key).every(item => ticks.has(item.id)),
+    )),
+    ...ADHKAR_KEYS.map(key => {
+      const ids = adhkarItemIds(content, key);
+      return {
+        key, label: NASR_GUIDES[key].title, complete: day[key],
+        done: ids.filter(id => ticks.has(id)).length, total: ids.length,
+      };
+    }),
+    progress("night", NASR_GUIDES.night_ayat.title, [
+      day.night_ayat_kursi,
+      day.night_baqarah,
+      ...nightSuraIds.map(id => day.night_three_suras || ticks.has(id)),
+    ]),
+    progress("before_sleep", "Before sleep", beforeSleepDuas.map(item => ticks.has(item.id))),
   ];
+}
+
+/** A replaced list can carry a saved completion even with no visible ticks. */
+export function canClearSavedCompletion(
+  practice: PracticeProgress,
+  date: string,
+  items: readonly NasrContent[],
+): boolean {
+  const required = items.filter(item => !item.optional);
+  return practice.complete && practice.done === 0 && required.length > 0 &&
+    required.every(item => item.since && item.since > date);
 }
 
 /**

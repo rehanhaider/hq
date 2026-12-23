@@ -561,7 +561,8 @@ describe("nasr duas", () => {
     store.removeDua("dua-tahlil");
     expect(tick(past, added[0]!).daily_duas).toBe(false);
     expect(tick(past, added[1]!).daily_duas).toBe(true);
-    // The practice's own checkbox clears it.
+    // A saved completion can be cleared separately after both ticks are off.
+    for (const id of added) expect(tick(past, id, false).daily_duas).toBe(true);
     const cleared = store.upsertDay({ date: past, daily_duas: false });
     expect(cleared.daily_duas).toBe(false);
     expect(cleared.adhkar_ticks).toEqual([]);
