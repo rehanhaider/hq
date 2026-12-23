@@ -13,6 +13,9 @@ import {
   isDuaKey,
   optionalItemIds,
   practiceDone,
+  readingIds,
+  nightSuraIds,
+  visibleTicks,
   type DuaKey,
   type DuaText,
   type NasrAdhkarTick,
@@ -129,13 +132,13 @@ function prayer(value: unknown): NasrDay["fajr"] {
 
 /**
  * The ticks a day's row stands for. A day logged before item ticks existed
- * stores none for a practice it marks done, so it counts every item HQ
- * shipped for it as done. A day that stores ticks is read from them alone,
+ * stores none for a practice it marks done, so it counts only the items HQ
+ * had shipped for it on that date. A day that stores ticks is read from them alone,
  * and a dua added later is never implied. Optional items are never implied
  * by the row, only by their own tick.
  */
 function impliedTicks(row: DayRow | NasrDay, ticks: TickRow[]): TickRow[] {
-  return LEGACY_KEYS.filter((key) => {
+  const implied = LEGACY_KEYS.filter((key) => {
     const optional = optionalItemIds(NASR_CONTENT, key);
     return (
       asBool(row[key]) &&
@@ -144,11 +147,15 @@ function impliedTicks(row: DayRow | NasrDay, ticks: TickRow[]): TickRow[] {
       )
     );
   }).flatMap((key) =>
-    adhkarItemIds(NASR_CONTENT, key).map((item_id) => ({
-      practice: key,
-      item_id,
-    })),
+    NASR_CONTENT.filter(
+      (item) => item.item_key === key && !item.optional && (!item.since || item.since <= row.date),
+    ).map((item) => ({ practice: key, item_id: item.id })),
   );
+  // Older nights recorded only the combined flag for the three suras.
+  if (asBool(row.night_three_suras) && !ticks.some(tick => nightSuraIds.includes(tick.item_id))) {
+    return [...implied, ...nightSuraIds.map(item_id => ({ practice: "reading", item_id }))];
+  }
+  return implied;
 }
 
 function normalizeDay(
@@ -173,12 +180,7 @@ function normalizeDay(
     night_three_suras: asBool(row.night_three_suras),
     ruqyah: asBool(row.ruqyah),
     daily_duas: asBool(row.daily_duas),
-    adhkar_ticks: ADHKAR_KEYS.flatMap((key) =>
-      [
-        ...adhkarItemIds(content, key),
-        ...optionalItemIds(content, key),
-      ].filter((id) => done.has(id)),
-    ),
+    adhkar_ticks: visibleTicks(content, done),
     istighfar_count: row.istighfar_count ?? 0,
     note: row.note ?? null,
   };
@@ -378,15 +380,17 @@ export class NasrStore {
           ...optionalItemIds(content, key),
         ].includes(data.item_id),
       );
-      if (!key) throw new Error(`Unknown adhkar item: ${data.item_id}`);
+      if (!key && !readingIds.includes(data.item_id)) throw new Error(`Unknown adhkar item: ${data.item_id}`);
       this.storeImpliedTicks(data.date);
-      this.writeTick(data.date, key, data.item_id, data.done);
+      this.writeTick(data.date, key ?? "reading", data.item_id, data.done);
       const day = this.day(data.date);
       const ticks = new Set(day.adhkar_ticks);
-      this.writeDay({
-        ...day,
-        [key]: practiceDone(content, key, day.date, ticks, day[key]),
-      });
+      if (key) {
+        day[key] = practiceDone(content, key, day.date, ticks, day[key]);
+      } else if (nightSuraIds.includes(data.item_id)) {
+        day.night_three_suras = nightSuraIds.every(id => ticks.has(id));
+      }
+      this.writeDay(day);
       return this.day(data.date);
     });
   }

@@ -471,21 +471,21 @@ describe("practiceProgress", () => {
         label: "Morning adhkar",
         complete: false,
         done: 3,
-        total: 11,
+        total: 8,
       },
       {
         key: "evening_adhkar",
         label: "Evening adhkar",
         complete: false,
         done: 0,
-        total: 12,
+        total: 8,
       },
       {
         key: "night",
         label: "Night recitation",
         complete: false,
         done: 1,
-        total: 3,
+        total: 5,
       },
       { key: "ruqyah", label: "Self-ruqyah", complete: true, done: 8, total: 8 },
       {
@@ -498,7 +498,7 @@ describe("practiceProgress", () => {
     ]);
   });
 
-  it("calls the night done only when all three recitations are", () => {
+  it("counts all five recitations on completed nights", () => {
     const day = makeDay("2026-10-21", {
       night_ayat_kursi: true,
       night_baqarah: true,
@@ -506,8 +506,8 @@ describe("practiceProgress", () => {
     });
     expect(practiceProgress(day, NASR_CONTENT)[2]).toMatchObject({
       complete: true,
-      done: 3,
-      total: 3,
+      done: 5,
+      total: 5,
     });
   });
 });

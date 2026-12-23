@@ -1,5 +1,5 @@
 import type { NasrContent, NasrDay, NasrGuideKey } from "./schemas";
-import type { AdhkarKey } from "./content";
+import { nightSuraIds, type AdhkarKey } from "./content";
 import { windowDates } from "./dates";
 import { fajrOnTimeStreak, practiceStreaks } from "./streaks";
 
@@ -307,7 +307,7 @@ export type PracticeProgress = {
 /**
  * Home's five practice rows, read out of one day. Morning, evening,
  * self-ruqyah and the daily duas count the guide items ticked on Today; the night counts its
- * three recitations.
+ * five recitations.
  */
 export function practiceProgress(
   day: NasrDay,
@@ -322,7 +322,11 @@ export function practiceProgress(
       total: ids.length,
     };
   };
-  const night = [day.night_ayat_kursi, day.night_baqarah, day.night_three_suras];
+  const night = [
+    day.night_ayat_kursi,
+    day.night_baqarah,
+    ...nightSuraIds.map(id => day.night_three_suras || day.adhkar_ticks.includes(id)),
+  ];
   return [
     {
       key: "morning_adhkar",

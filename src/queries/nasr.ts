@@ -19,6 +19,9 @@ import {
   adhkarItemIds,
   optionalItemIds,
   practiceDone,
+  readingIds,
+  nightSuraIds,
+  visibleTicks,
   type NasrAdhkarTick,
   type NasrContent,
   type NasrDay,
@@ -171,13 +174,15 @@ export function applyDayWrite(
         ...optionalItemIds(content, key),
       ].includes(id),
     );
-    if (!key) return day;
+    if (!key && !readingIds.includes(id)) return day;
     if (done) ticks.add(id);
     else ticks.delete(id);
-    next = {
-      ...day,
-      [key]: practiceDone(content, key, day.date, ticks, day[key]),
-    };
+    next = { ...day };
+    if (key) {
+      next[key] = practiceDone(content, key, day.date, ticks, day[key]);
+    } else if (nightSuraIds.includes(id)) {
+      next.night_three_suras = nightSuraIds.every(item => ticks.has(item));
+    }
   } else {
     const fields = Object.fromEntries(
       Object.entries(write.data).filter(([, value]) => value !== undefined),
@@ -192,12 +197,7 @@ export function applyDayWrite(
       }
     }
   }
-  next.adhkar_ticks = ADHKAR_KEYS.flatMap((key) =>
-    [
-      ...adhkarItemIds(content, key),
-      ...optionalItemIds(content, key),
-    ].filter((id) => ticks.has(id)),
-  );
+  next.adhkar_ticks = visibleTicks(content, ticks);
   return next;
 }
 

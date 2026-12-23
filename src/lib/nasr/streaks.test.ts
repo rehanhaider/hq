@@ -167,7 +167,7 @@ describe("practiceStreaks", () => {
       // Some evening items ticked, not all, so the set is not complete.
       adhkarDay("2025-01-10", {
         morning_adhkar: true,
-        adhkar_ticks: ["evening_adhkar-1", "evening_adhkar-2"],
+        adhkar_ticks: ["evening_adhkar-2", "evening_adhkar-3"],
       }),
     ];
     const streaks = practiceStreaks(days, "2025-01-10", NASR_CONTENT);
@@ -201,28 +201,28 @@ describe("practiceStreaks", () => {
   it("follows the daily duas in the content it is given", () => {
     const added = { ...NASR_CONTENT[0]!, id: "dua-new", item_key: "daily_duas" as const };
     const content = [
-      ...NASR_CONTENT.filter((item) => item.id !== "dua-work"),
+      ...NASR_CONTENT.filter((item) => item.id !== "dua-tahlil"),
       added,
     ];
     const days = [adhkarDay("2025-01-10", { adhkar_ticks: ["dua-new"] })];
     expect(practiceStreaks(days, "2025-01-10", content).duas).toEqual({
-      "dua-calamity": { current: 0, longest: 0 },
+      "dua-istighfar": { current: 0, longest: 0 },
       "dua-new": { current: 1, longest: 1 },
     });
   });
   it("gives each daily dua its own streak from its own tick", () => {
     const days = [
-      adhkarDay("2025-01-09", { adhkar_ticks: ["dua-calamity"] }),
-      adhkarDay("2025-01-10", { adhkar_ticks: ["dua-calamity", "dua-work"] }),
+      adhkarDay("2025-01-09", { adhkar_ticks: ["dua-istighfar"] }),
+      adhkarDay("2025-01-10", { adhkar_ticks: ["dua-istighfar", "dua-tahlil"] }),
     ];
     const streaks = practiceStreaks(days, "2025-01-10", NASR_CONTENT);
     expect(streaks.duas).toEqual({
-      "dua-calamity": { current: 2, longest: 2 },
-      "dua-work": { current: 1, longest: 1 },
+      "dua-istighfar": { current: 2, longest: 2 },
+      "dua-tahlil": { current: 1, longest: 1 },
     });
     expect(practiceStreaks([], "2025-01-10", NASR_CONTENT).duas).toEqual({
-      "dua-calamity": { current: 0, longest: 0 },
-      "dua-work": { current: 0, longest: 0 },
+      "dua-istighfar": { current: 0, longest: 0 },
+      "dua-tahlil": { current: 0, longest: 0 },
     });
   });
 });
