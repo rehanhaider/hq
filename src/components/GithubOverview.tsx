@@ -1,24 +1,19 @@
-import { Link } from "@tanstack/react-router";
+import { useState } from "react";
+import { Link, useHydrated } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, ArrowUpRight, CircleAlert } from "lucide-react";
-import { dashboardQuery, openWorkQuery } from "@/queries/dashboard";
-import {
-  attentionCounts,
-  goingStale,
-  isInboxZero,
-  ownDrafts,
-  reasonLabel,
-  triageTop,
-  waitingOnYou,
-  type RepoFilter,
-} from "@/lib/attention";
-import { age } from "@/lib/openWork";
-import type { WorkItem } from "@/lib/openWork";
+import { ArrowRight, CircleAlert } from "lucide-react";
+import { openWorkQuery } from "@/queries/dashboard";
+import { isInboxZero, type RepoFilter } from "@/lib/attention";
+import { lanes, STEPS, topPicks } from "@/lib/nextStep";
+import type { Step } from "@/lib/nextStep";
 import type { Filters } from "@/lib/model";
-import { OrgAvatar } from "./OpenWork";
-import { cn } from "@/lib/utils";
+import type { WorkItem } from "@/lib/openWork";
+import { EmptyLane, LaneHeader, WorkCard } from "./WorkCard";
 
-const number = (n: number) => n.toLocaleString("en-US");
+/** The columns with something to do in them, and how many cards each gets. */
+const SHOWN: Partial<Record<Step, number>> = { finish: 4, decide: 3, start: 3 };
+/** How many more each press of a column's button adds. */
+const MORE = 10;
 
 function repoScope(repo: Filters["repo"]): RepoFilter {
   if (repo === "all") return "all";
@@ -26,39 +21,28 @@ function repoScope(repo: Filters["repo"]): RepoFilter {
 }
 
 /**
- * The GitHub module's front page: what needs doing, not what happened. Four
- * figures lead, then the waiting lists — review and assignment first, stale
- * rows and drafts next, unassigned rows last. The numbers live on Statistics;
- * the full lists live on Work.
+ * The GitHub module's front page: what to do next, not what happened. Three
+ * short columns that open further in place; what cannot be acted on yet is a
+ * count underneath. The full lists live on Work, the numbers on Statistics.
  */
 export function GithubOverview({ filters }: { filters: Filters }) {
   const work = useQuery(openWorkQuery);
-  const dashboard = useQuery({
-    ...dashboardQuery(filters),
-    enabled: true,
-  });
+  const hydrated = useHydrated();
   const data = work.data;
-  const summary = dashboard.data;
-  const repos = repoScope(filters.repo);
-  const mine = data?.mine ?? [];
-  const waiting = waitingOnYou(mine, repos);
-  const stale = goingStale(mine, repos);
-  const drafts = ownDrafts(mine, data?.login, repos);
-  const triage = triageTop(data?.triage ?? [], repos);
-  const counts = attentionCounts(data, repos);
-  const totalWaiting =
-    waiting.length + stale.length + drafts.length + triage.length;
-  const inboxZero = isInboxZero(data, totalWaiting, work.error);
+  const search = { ...filters, page: 1 };
 
-  if (dashboard.isPending)
+  // The server always draws the placeholder: the feed arrives after its HTML.
+  // The first client render has to draw the same, even with the feed in hand.
+  if (!hydrated || work.isPending)
     return (
-      <div className="space-y-4" aria-label="Loading overview">
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          {[0, 1, 2, 3].map((n) => (
-            <div key={n} className="h-24 animate-pulse rounded-xl bg-muted" />
-          ))}
-        </div>
-        <div className="h-64 animate-pulse rounded-xl bg-muted" />
+      <div
+        className="grid gap-4 md:grid-cols-3"
+        role="status"
+        aria-label="Loading open work"
+      >
+        {[0, 1, 2].map((n) => (
+          <div key={n} className="h-96 animate-pulse rounded-xl bg-muted" />
+        ))}
       </div>
     );
 
@@ -72,76 +56,27 @@ export function GithubOverview({ filters }: { filters: Filters }) {
       </div>
     );
 
-  const search = { ...filters, page: 1 };
-  const stats: {
-    label: string;
-    value: string;
-    to: "/github/work" | "/github/statistics";
-  }[] = [
-    {
-      label: "Needs you",
-      value: work.isPending ? "—" : number(counts.needsYou),
-      to: "/github/work",
-    },
-    {
-      label: "Needs triage",
-      value: work.isPending ? "—" : number(counts.triage),
-      to: "/github/work",
-    },
-    {
-      label: "Merged",
-      value: summary ? number(summary.total.authoredPrs) : "—",
-      to: "/github/statistics",
-    },
-    {
-      label: "Commits",
-      value: summary ? number(summary.total.commits) : "—",
-      to: "/github/statistics",
-    },
-  ];
+  const repos = repoScope(filters.repo);
+  const columns = lanes(data, repos);
+  const error = work.error?.message ?? data?.error;
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        {stats.map((stat) => (
-          <Link
-            key={stat.label}
-            to={stat.to}
-            search={search}
-            className="card group p-4 hover:border-primary/40"
-          >
-            <p className="section-label">{stat.label}</p>
-            <p className="mt-1.5 text-2xl font-semibold tracking-tight tabular-nums group-hover:text-primary">
-              {stat.value}
-            </p>
-          </Link>
-        ))}
-      </div>
-
-      {work.error || data?.error ? (
+      {error ? (
         <p
           role="alert"
           className="flex items-start gap-2 rounded-lg border border-negative/30 bg-negative/5 px-4 py-3 text-xs text-negative"
         >
           <CircleAlert className="mt-px size-3.5 shrink-0" />
-          <span className="min-w-0 break-words">
-            {work.error?.message ?? data?.error}
-          </span>
+          <span className="min-w-0 break-words">{error}</span>
         </p>
       ) : null}
 
-      {work.isPending ? (
-        <div
-          className="h-64 animate-pulse rounded-xl bg-muted"
-          role="status"
-          aria-label="Loading open work"
-        />
-      ) : inboxZero ? (
+      {isInboxZero(data, repos, work.error) ? (
         <div className="section flex min-h-48 flex-col items-center justify-center px-5 py-12 text-center">
           <h2 className="font-semibold">Nothing needs you</h2>
           <p className="mt-2 max-w-sm text-sm leading-relaxed text-muted-foreground">
-            No reviews, no assignments, nothing stale. The numbers are on
-            Statistics.
+            No open issues or pull requests. The numbers are on Statistics.
           </p>
           <Link
             to="/github/statistics"
@@ -153,140 +88,92 @@ export function GithubOverview({ filters }: { filters: Filters }) {
         </div>
       ) : (
         <>
-          <Section
-            title="Waiting on you"
-            count={counts.needsYou}
-            action={{ label: "Open work", search }}
-          >
-            {waiting.map((item) => (
-              <AttentionRow key={item.id} item={item} note={reasonLabel(item)} />
+          <div className="grid items-start gap-x-4 gap-y-7 md:grid-cols-3">
+            {STEPS.map(({ step, title, hint }) => {
+              const start = SHOWN[step];
+              return start ? (
+                <Column
+                  key={step}
+                  step={step}
+                  title={title}
+                  hint={hint}
+                  start={start}
+                  items={columns[step]}
+                  login={data?.login}
+                />
+              ) : null;
+            })}
+          </div>
+          <p className="flex flex-wrap items-center gap-x-5 gap-y-1.5 border-t pt-3 text-[0.8125rem] text-muted-foreground">
+            {STEPS.filter(
+              ({ step }) =>
+                !SHOWN[step] && (step !== "others" || columns.others.length),
+            ).map(({ step, title }) => (
+              <span key={step}>
+                {title}{" "}
+                <span className="font-mono text-foreground tabular-nums">
+                  {columns[step].length}
+                </span>
+              </span>
             ))}
-          </Section>
-
-          <Section
-            title="Going stale"
-            count={stale.length}
-            hint="Quiet 14+ days"
-            action={{ label: "Open work", search }}
-          >
-            {stale.map((item) => (
-              <AttentionRow key={item.id} item={item} note={reasonLabel(item)} />
-            ))}
-          </Section>
-
-          {drafts.length ? (
-            <Section title="Your drafts" count={drafts.length}>
-              {drafts.map((item) => (
-                <AttentionRow key={item.id} item={item} note="Draft" />
-              ))}
-            </Section>
-          ) : null}
-
-          <Section
-            title="Needs triage"
-            count={counts.triage}
-            action={{ label: "Open work", search }}
-          >
-            {triage.map((item) => (
-              <AttentionRow
-                key={item.id}
-                item={item}
-                note={`@${item.author}`}
-              />
-            ))}
-          </Section>
+            <Link
+              to="/github/work"
+              search={search}
+              className="ml-auto font-medium text-primary"
+            >
+              Open Work <ArrowRight className="inline size-3.5" />
+            </Link>
+          </p>
         </>
       )}
     </div>
   );
 }
 
-function Section({
+function Column({
+  step,
   title,
-  count,
   hint,
-  action,
-  children,
+  start,
+  items,
+  login,
 }: {
+  step: Step;
   title: string;
-  count: number;
-  hint?: string;
-  action?: { label: string; search: Filters };
-  children: React.ReactNode;
+  hint: string;
+  start: number;
+  items: WorkItem[];
+  login?: string;
 }) {
+  const [extra, setExtra] = useState(0);
+  // The first few are spread across repositories and stay put; opening the
+  // column adds the rest under them in order.
+  const picks = topPicks(items, start);
+  const rest = items.filter((item) => !picks.includes(item));
+  const left = rest.length - extra;
   return (
-    <section className="card min-w-0 p-4 sm:p-5" aria-label={title}>
-      <div className="flex items-center gap-2.5">
-        <h2 className="section-title">{title}</h2>
-        <span className="rounded-full bg-muted px-2 py-0.5 font-mono text-xs text-muted-foreground tabular-nums">
-          {count}
-        </span>
-        {hint ? (
-          <span className="text-xs text-muted-foreground">{hint}</span>
-        ) : null}
-        {action ? (
-          <Link
-            to="/github/work"
-            search={action.search}
-            className="ml-auto shrink-0 text-[0.8125rem] font-medium text-primary"
-          >
-            {action.label} <ArrowRight className="inline size-3.5" />
-          </Link>
-        ) : null}
-      </div>
-      {count ? (
-        <ul className="mt-3 min-w-0">{children}</ul>
+    <section className="min-w-0" aria-label={title}>
+      <LaneHeader title={title} count={items.length} hint={hint} />
+      {items.length ? (
+        <ul className="space-y-2.5">
+          {[...picks, ...rest.slice(0, extra)].map((item) => (
+            <li key={item.id}>
+              <WorkCard item={item} step={step} login={login} />
+            </li>
+          ))}
+        </ul>
       ) : (
-        <p className="mt-3 text-sm text-muted-foreground">Nothing here.</p>
+        <EmptyLane>Nothing here.</EmptyLane>
       )}
+      {left > 0 ? (
+        <button
+          type="button"
+          className="mt-2.5 px-0.5 py-2 text-[0.8125rem] font-medium text-primary hover:underline"
+          onClick={() => setExtra((value) => value + MORE)}
+        >
+          Show {Math.min(MORE, left)} more
+        </button>
+      ) : null}
     </section>
   );
-}
-
-function AttentionRow({ item, note }: { item: WorkItem; note: string }) {
-  return (
-    <li className="min-w-0">
-      <a
-        href={item.url}
-        target="_blank"
-        rel="noreferrer"
-        className="group flex min-w-0 items-center gap-2.5 rounded-lg px-2 py-2 hover:bg-muted/60"
-      >
-        <OrgAvatar repo={item.repo} />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-medium group-hover:text-primary">
-            {item.title}
-          </span>
-          <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-            {shortRepo(item.repo)} · #{item.number}
-          </span>
-        </span>
-        <span
-          className={cn(
-            "hidden shrink-0 rounded-full px-2 py-0.5 text-[0.6875rem] font-medium sm:inline",
-            item.draft
-              ? "bg-warning/15 text-warning"
-              : "bg-primary/10 text-primary",
-          )}
-        >
-          {note}
-        </span>
-        <span
-          className="w-8 shrink-0 text-right font-mono text-xs text-muted-foreground tabular-nums"
-          title={`Updated ${item.updatedAt}`}
-        >
-          {age(item.updatedAt)}
-        </span>
-        <ArrowUpRight
-          className="size-3 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-60 group-focus-visible:opacity-60"
-          aria-hidden
-        />
-      </a>
-    </li>
-  );
-}
-
-function shortRepo(repo: string) {
-  const slash = repo.indexOf("/");
-  return slash < 0 ? repo : repo.slice(slash + 1);
 }

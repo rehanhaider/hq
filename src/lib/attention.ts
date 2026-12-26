@@ -1,12 +1,12 @@
-import { age, byOldestUpdated, countKinds } from "./openWork";
+import { age, byOldestUpdated } from "./openWork";
 import type { OpenWork, WorkItem, WorkReason } from "./openWork";
 import type { StatusSegment } from "./nasr";
 
 /**
- * The GitHub Overview answers one question: what needs doing. Everything
- * here is pure — the page feeds it the live work lists and renders what
- * comes back. Oldest first throughout: the thing waiting longest is the
- * thing most likely overdue.
+ * What Home says about open work. Everything here is pure — the page feeds
+ * it the live work lists and renders what comes back. Oldest first
+ * throughout: the thing waiting longest is the thing most likely overdue.
+ * The GitHub Overview lays the same feed out by next step instead (nextStep.ts).
  */
 
 /** Untouched this long, a row is stale rather than merely open. */
@@ -55,37 +55,6 @@ export function goingStale(
     .slice(0, Math.max(0, limit));
 }
 
-/** Draft pull requests the signed-in login opened and never finished. */
-export function ownDrafts(
-  mine: WorkItem[],
-  login: string | undefined,
-  repos: RepoFilter = "all",
-  limit = 5,
-): WorkItem[] {
-  return mine
-    .filter(
-      (item) =>
-        item.kind === "pr" &&
-        item.draft &&
-        inRepos(item, repos) &&
-        (!login || item.author.toLowerCase() === login.toLowerCase()),
-    )
-    .sort(byOldestUpdated)
-    .slice(0, Math.max(0, limit));
-}
-
-/** The oldest rows nobody has picked up. */
-export function triageTop(
-  triage: WorkItem[],
-  repos: RepoFilter = "all",
-  limit = 5,
-): WorkItem[] {
-  return triage
-    .filter((item) => inRepos(item, repos))
-    .sort(byOldestUpdated)
-    .slice(0, Math.max(0, limit));
-}
-
 /** Why the row is on the page, review first: one reason per row. */
 export function reasonLabel(
   item: Pick<WorkItem, "reasons"> & { unassigned?: boolean },
@@ -98,40 +67,20 @@ export function reasonLabel(
   return item.unassigned ? "Needs triage" : "Open";
 }
 
-export type AttentionCounts = {
-  needsYou: number;
-  triage: number;
-  openIssues: number;
-  openPrs: number;
-};
-
-/** The four figures the Overview leads with. Same repo scope as the lists. */
-export function attentionCounts(
-  work: OpenWork | undefined,
-  repos: RepoFilter = "all",
-): AttentionCounts {
-  const mine = work?.mine ?? [];
-  const kinds = countKinds(mine.filter((item) => inRepos(item, repos)));
-  return {
-    needsYou: waitingOnYou(mine, repos, Number.MAX_SAFE_INTEGER).length,
-    triage: (work?.triage ?? []).filter((item) => inRepos(item, repos)).length,
-    openIssues: kinds.issues,
-    openPrs: kinds.prs,
-  };
-}
-
 /**
  * Inbox-zero is a claim that the lists are empty, not a stand-in for a
- * failed or partial fetch. Disconnected and errored payloads stay out.
+ * failed or partial fetch. Disconnected and errored payloads stay out. It
+ * reads the feed, not the columns: a parent with work left is in no column,
+ * and is open all the same.
  */
 export function isInboxZero(
   work: OpenWork | undefined,
-  totalWaiting: number,
+  repos: RepoFilter = "all",
   queryError?: unknown,
 ): boolean {
   if (!work?.connected) return false;
   if (queryError || work.error) return false;
-  return totalWaiting === 0;
+  return ![...work.mine, ...work.triage].some((item) => inRepos(item, repos));
 }
 
 /**
@@ -148,14 +97,14 @@ export type AttentionSummary = {
   stale: number;
   /** Rows waiting on your review, and when the quietest of them last moved. */
   reviews: { count: number; quietSince: string | null };
-  /** The first rows of Waiting on you, in the Overview's order. */
+  /** The first rows of Waiting on you, the quietest first. */
   waiting: Pick<
     WorkItem,
     "id" | "url" | "repo" | "number" | "title" | "updatedAt" | "reasons" | "draft"
   >[];
 };
 
-/** The Overview's figures and its first five waiting rows, cut down for Home. */
+/** Home's figures and its first five waiting rows. */
 export function summariseAttention(
   feed: OpenWork,
   now = Date.now(),

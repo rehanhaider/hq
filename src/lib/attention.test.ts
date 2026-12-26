@@ -1,14 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
-  attentionCounts,
   attentionStatus,
   goingStale,
   isInboxZero,
   isStale,
-  ownDrafts,
   reasonLabel,
   summariseAttention,
-  triageTop,
   waitingOnYou,
 } from "./attention";
 import { buildOpenWork } from "./openWork";
@@ -67,28 +64,6 @@ describe("goingStale", () => {
   });
 });
 
-describe("ownDrafts", () => {
-  it("keeps only my draft pull requests", () => {
-    const mine = [
-      item({ id: 1, kind: "pr", draft: true, author: "me" }),
-      item({ id: 2, kind: "pr", draft: true, author: "someone" }),
-      item({ id: 3, kind: "pr", draft: false, author: "me" }),
-      item({ id: 4, kind: "issue", draft: true, author: "me" }),
-    ];
-    expect(ownDrafts(mine, "me").map((row) => row.id)).toEqual([1]);
-  });
-});
-
-describe("triageTop", () => {
-  it("keeps the oldest unassigned rows", () => {
-    const triage = [
-      item({ id: 1, updatedAt: "2026-09-10T00:00:00Z" }),
-      item({ id: 2, updatedAt: "2026-09-01T00:00:00Z" }),
-    ];
-    expect(triageTop(triage).map((row) => row.id)).toEqual([2, 1]);
-  });
-});
-
 describe("reasonLabel", () => {
   it("names review before assignment before authorship", () => {
     expect(reasonLabel(item({ reasons: ["authored", "assigned"] }))).toBe(
@@ -110,56 +85,6 @@ describe("reasonLabel", () => {
   });
 });
 
-describe("attentionCounts", () => {
-  it("counts the four headline figures", () => {
-    const work = buildOpenWork(
-      {
-        assigned: [item({ id: 1 })],
-        reviewRequested: [item({ id: 2, kind: "pr" })],
-        authored: [item({ id: 3, kind: "pr" })],
-        everything: [item({ id: 4, unassigned: true })],
-      },
-      "2026-09-14T00:00:00Z",
-    );
-    expect(attentionCounts(work)).toEqual({
-      needsYou: 2,
-      triage: 1,
-      openIssues: 1,
-      openPrs: 2,
-    });
-  });
-
-  it("counts Needs you and triage inside the repo filter", () => {
-    const work = buildOpenWork(
-      {
-        assigned: [
-          item({ id: 1, repo: "me/app" }),
-          item({ id: 5, repo: "me/other" }),
-        ],
-        reviewRequested: [item({ id: 2, kind: "pr", repo: "me/app" })],
-        authored: [item({ id: 3, kind: "pr", repo: "me/app" })],
-        everything: [
-          item({ id: 4, unassigned: true, repo: "me/app" }),
-          item({ id: 6, unassigned: true, repo: "me/other" }),
-        ],
-      },
-      "2026-09-14T00:00:00Z",
-    );
-    expect(attentionCounts(work, ["me/other"])).toEqual({
-      needsYou: 1,
-      triage: 1,
-      openIssues: 1,
-      openPrs: 0,
-    });
-    expect(attentionCounts(work, [])).toEqual({
-      needsYou: 0,
-      triage: 0,
-      openIssues: 0,
-      openPrs: 0,
-    });
-  });
-});
-
 describe("isInboxZero", () => {
   const empty = buildOpenWork(
     { assigned: [], reviewRequested: [], authored: [], everything: [] },
@@ -167,13 +92,20 @@ describe("isInboxZero", () => {
   );
 
   it("is true only when connected lists are empty and the fetch succeeded", () => {
-    expect(isInboxZero(empty, 0)).toBe(true);
-    expect(isInboxZero(empty, 3)).toBe(false);
-    expect(isInboxZero(undefined, 0)).toBe(false);
+    expect(isInboxZero(empty)).toBe(true);
+    expect(isInboxZero(undefined)).toBe(false);
+  });
+
+  it("counts an open parent that no column shows, inside the repo filter", () => {
+    const sub = { total: 3, completed: 1 };
+    const links = { parent: null, sub, blocker: null, unblocks: 0 };
+    const work = { ...empty, mine: [item({ reasons: ["assigned"], links })] };
+    expect(isInboxZero(work)).toBe(false);
+    expect(isInboxZero(work, ["me/other"])).toBe(true);
   });
 
   it("is false when the query failed or GitHub returned an error", () => {
-    expect(isInboxZero(empty, 0, new Error("rate limit"))).toBe(false);
+    expect(isInboxZero(empty, "all", new Error("rate limit"))).toBe(false);
     expect(
       isInboxZero(
         buildOpenWork(
@@ -181,7 +113,6 @@ describe("isInboxZero", () => {
           "2026-09-14T00:00:00Z",
           "GitHub request limit reached.",
         ),
-        0,
       ),
     ).toBe(false);
   });
@@ -218,7 +149,7 @@ describe("summariseAttention", () => {
     return { id, url, repo, number, title, updatedAt, reasons, draft };
   };
 
-  it("carries the figures and the first waiting rows, in the Overview's order", () => {
+  it("carries the figures and the first waiting rows, the quietest first", () => {
     expect(summariseAttention(waiting, NOW)).toEqual({
       connected: true,
       fetchedAt: "2026-09-14T00:00:00Z",

@@ -2,27 +2,15 @@ import { describe, expect, it } from "vitest";
 import {
   age,
   buildOpenWork,
-  countKinds,
   dedupe,
+  detailResponseSchema,
   normalise,
   normaliseAll,
   repoName,
   repoOf,
-  sweepQueries,
-  arrangeWork,
-  repoOptions,
-  splitByKind,
-  tabCounts,
-  tabItems,
-  showsAuthor,
   searchResponseSchema,
-  COLLAPSED_REPOS_KEY,
-  collapseAllRepos,
-  expandAllRepos,
-  readCollapsedRepos,
-  writeCollapsedRepos,
-  toggleCollapsedRepo,
-  visibleWorkRepos,
+  sweepQueries,
+  withDetails,
 } from "./openWork";
 import type { SearchItem, WorkItem } from "./openWork";
 
@@ -101,14 +89,6 @@ describe("dedupe", () => {
   });
 });
 
-describe("countKinds", () => {
-  it("counts pull requests and issues apart", () => {
-    expect(
-      countKinds([item({ id: 1 }), item({ id: 2, kind: "pr" }), item({ id: 3, kind: "pr" })]),
-    ).toEqual({ issues: 1, prs: 2 });
-  });
-});
-
 describe("buildOpenWork", () => {
   const work = buildOpenWork(
     {
@@ -171,7 +151,7 @@ describe("buildOpenWork", () => {
 describe("sweepQueries", () => {
   it("ORs the owners into one query rather than repeating a qualifier", () => {
     const { queries, skipped } = sweepQueries("me", ["acme", "widgets"], []);
-    expect(queries).toEqual(["is:open (user:me OR org:acme OR org:widgets)"]);
+    expect(queries).toEqual(["is:open archived:false no:assignee (user:me OR org:acme OR org:widgets)"]);
     expect(skipped).toBe(0);
   });
   it("splits a long list of owners across queries", () => {
@@ -202,226 +182,102 @@ describe("age", () => {
   });
 });
 
-describe("arranging a list", () => {
-  const rows = [
-    item({ id: 1, repo: "me/app", updatedAt: "2026-09-05T00:00:00Z", title: "Fix the importer" }),
-    item({ id: 2, repo: "me/hq", kind: "pr", updatedAt: "2026-09-09T00:00:00Z", title: "Ship the board" }),
-    item({ id: 3, repo: "me/app", kind: "pr", updatedAt: "2026-09-07T00:00:00Z", title: "Tidy the sweep" }),
-    item({ id: 4, repo: "me/app", updatedAt: "2026-09-01T00:00:00Z", title: "Import fixture" }),
-  ];
-  const view = { repo: "all", search: "", sort: "recent", limit: 50 } as const;
-
-  it("gathers the rows into repositories in the order they appear", () => {
-    const { groups, total, shown } = arrangeWork(rows, view);
-    expect(total).toBe(4);
-    expect(shown).toBe(4);
-    expect(groups.map((group) => group.repo)).toEqual(["me/hq", "me/app"]);
-    expect(groups[1]?.items.map((row) => row.id)).toEqual([3, 1, 4]);
+describe("withDetails", () => {
+  type Blocker = { number: number; title: string; state: string };
+  const issue = (over: { own?: Blocker[]; parent?: Blocker[]; above?: unknown }) => ({
+    __typename: "Issue",
+    id: "I_1",
+    parent: over.parent
+      ? {
+          number: 4,
+          title: "Release",
+          repository: { nameWithOwner: "me/app" },
+          subIssuesSummary: { total: 9, completed: 2 },
+          blockedBy: { nodes: over.parent },
+          parent: over.above,
+        }
+      : null,
+    subIssuesSummary: { total: 0, completed: 0 },
+    issueDependenciesSummary: { blocking: 3 },
+    blockedBy: { nodes: over.own ?? [] },
   });
-  it("reverses on the oldest sort", () => {
-    const oldest = arrangeWork(rows, { ...view, sort: "oldest" });
-    expect(oldest.groups.map((group) => group.repo)).toEqual(["me/app", "me/hq"]);
-    expect(oldest.groups[0]?.items.map((row) => row.id)).toEqual([4, 1, 3]);
-  });
-  it("splits the rows into issues and pull requests", () => {
-    const { issue, pr } = splitByKind(rows);
-    expect(issue.map((row) => row.id)).toEqual([1, 4]);
-    expect(pr.map((row) => row.id)).toEqual([2, 3]);
-  });
-  it("filters by repository and a search over the title", () => {
-    expect(arrangeWork(rows, { ...view, repo: "me/app" }).total).toBe(3);
-    expect(arrangeWork(rows, { ...view, search: "  IMPORT " }).total).toBe(2);
-    expect(arrangeWork(rows, { ...view, search: "nothing" }).groups).toEqual([]);
-  });
-  it("cuts to the limit but still counts everything that matched", () => {
-    const page = arrangeWork(rows, { ...view, limit: 2 });
-    expect(page.total).toBe(4);
-    expect(page.shown).toBe(2);
-    expect(page.groups.flatMap((group) => group.items).map((row) => row.id)).toEqual([2, 3]);
-  });
-  it("counts the repositories, the fullest first", () => {
-    expect(repoOptions(rows)).toEqual([
-      { repo: "me/app", count: 3 },
-      { repo: "me/hq", count: 1 },
-    ]);
-  });
-  it("counts the repositories through the other filters", () => {
-    expect(repoOptions(splitByKind(rows).pr, { repo: "all", search: "" })).toEqual([
-      { repo: "me/app", count: 1 },
-      { repo: "me/hq", count: 1 },
-    ]);
-    expect(repoOptions(rows, { repo: "all", search: "import" })).toEqual([
-      { repo: "me/app", count: 2 },
-    ]);
-  });
-});
-
-describe("the tabs", () => {
-  const work = buildOpenWork(
-    {
-      assigned: [item({ id: 1, unassigned: false, title: "Fix the importer" })],
-      reviewRequested: [item({ id: 2, kind: "pr", unassigned: false, title: "Ship it" })],
-      authored: [item({ id: 3, kind: "pr", unassigned: false, title: "Tidy up" })],
-      everything: [item({ id: 4, repo: "me/hq", title: "Triage me" }), item({ id: 5, kind: "pr" })],
-    },
-    "2026-09-10T00:00:00Z",
-  );
-  const all = { repo: "all", search: "" } as const;
-
-  it("hands back the list the tab stands for", () => {
-    expect(tabItems(work, "mine").map((row) => row.id)).toEqual([1, 2, 3]);
-    expect(tabItems(work, "triage").map((row) => row.id)).toEqual([5, 4]);
-    expect(tabItems(undefined, "mine")).toEqual([]);
-  });
-  it("counts both tabs through the filters below them", () => {
-    expect(tabCounts(work, all)).toEqual({ mine: 3, triage: 2 });
-    expect(tabCounts(work, { ...all, repo: "me/hq" })).toEqual({ mine: 0, triage: 1 });
-    expect(tabCounts(work, { ...all, search: "ship" })).toEqual({ mine: 1, triage: 0 });
-    expect(tabCounts(undefined, all)).toEqual({ mine: 0, triage: 0 });
-  });
-});
-
-describe("showsAuthor", () => {
-  it("names the opener on triage even when the row is yours", () => {
-    expect(showsAuthor(item({ author: "me" }), "triage", "me")).toBe(true);
-  });
-  it("hides the opener on Mine only when it is the signed-in login", () => {
-    expect(showsAuthor(item({ author: "me" }), "mine", "me")).toBe(false);
-    expect(showsAuthor(item({ author: "Me" }), "mine", "me")).toBe(false);
-    expect(showsAuthor(item({ author: "them" }), "mine", "me")).toBe(true);
-  });
-  it("keeps the opener on Mine when the signed-in login is unknown", () => {
-    expect(showsAuthor(item({ author: "them" }), "mine")).toBe(true);
-  });
-});
-
-describe("collapsed repository cards", () => {
-  function memory(): Storage {
-    const data = new Map<string, string>();
-    return {
-      get length() {
-        return data.size;
-      },
-      clear: () => data.clear(),
-      getItem: (key) => data.get(key) ?? null,
-      key: (index) => [...data.keys()][index] ?? null,
-      removeItem: (key) => {
-        data.delete(key);
-      },
-      setItem: (key, value) => {
-        data.set(key, value);
-      },
-    };
-  }
-
-  it("starts empty when nothing is stored", () => {
-    expect(readCollapsedRepos(memory())).toEqual([]);
-    expect(readCollapsedRepos(null)).toEqual([]);
-  });
-
-  it("round-trips the folded names through storage", () => {
-    const store = memory();
-    writeCollapsedRepos(["me/hq", "me/app"], store);
-    expect(store.getItem(COLLAPSED_REPOS_KEY)).toBe(
-      JSON.stringify(["me/hq", "me/app"]),
+  const read = (nodes: unknown[], row = item({ nodeId: "I_1" })) => {
+    const { data } = detailResponseSchema.parse({ data: { nodes } });
+    const details = new Map(
+      data.nodes.flatMap((node) => (node ? [[node.id, node] as const] : [])),
     );
-    expect(readCollapsedRepos(store)).toEqual(["me/hq", "me/app"]);
-  });
+    return withDetails([row], details)[0]!;
+  };
 
-  it("ignores a corrupt or non-array payload", () => {
-    const store = memory();
-    store.setItem(COLLAPSED_REPOS_KEY, "{");
-    expect(readCollapsedRepos(store)).toEqual([]);
-    store.setItem(COLLAPSED_REPOS_KEY, JSON.stringify({ repo: "me/app" }));
-    expect(readCollapsedRepos(store)).toEqual([]);
-    store.setItem(COLLAPSED_REPOS_KEY, JSON.stringify(["me/app", 3, null]));
-    expect(readCollapsedRepos(store)).toEqual(["me/app"]);
+  it("names the first open blocker and counts only the open ones", () => {
+    const row = read([
+      issue({
+        own: [
+          { number: 1, title: "Done", state: "CLOSED" },
+          { number: 2, title: "Webhook", state: "OPEN" },
+          { number: 3, title: "Keys", state: "OPEN" },
+        ],
+      }),
+    ]);
+    expect(row.links?.blocker).toEqual({
+      number: 2,
+      title: "Webhook",
+      count: 2,
+      viaParent: false,
+    });
+    expect(row.links?.unblocks).toBe(3);
   });
-
-  it("folds and unfolds one repository without disturbing the others", () => {
-    expect(toggleCollapsedRepo([], "me/app")).toEqual(["me/app"]);
-    expect(toggleCollapsedRepo(["me/app", "me/hq"], "me/app")).toEqual([
-      "me/hq",
+  it("holds a child back when only its parent is blocked", () => {
+    const row = read([
+      issue({ parent: [{ number: 17, title: "Payments", state: "OPEN" }] }),
     ]);
-    expect(toggleCollapsedRepo(["me/hq"], "me/app")).toEqual([
-      "me/app",
-      "me/hq",
-    ]);
+    expect(row.links?.parent).toEqual({
+      repo: "me/app",
+      number: 4,
+      title: "Release",
+      sub: { total: 9, completed: 2 },
+    });
+    expect(row.links?.blocker).toMatchObject({ number: 17, viaParent: true });
   });
-
-  it("folds every visible repository into the collapsed set", () => {
-    expect(collapseAllRepos([], ["me/app", "me/hq"])).toEqual([
-      "me/app",
-      "me/hq",
-    ]);
-    expect(collapseAllRepos(["me/old"], ["me/app", "me/hq"])).toEqual([
-      "me/app",
-      "me/hq",
-      "me/old",
-    ]);
-    expect(collapseAllRepos(["me/app"], ["me/app", "me/hq"])).toEqual([
-      "me/app",
-      "me/hq",
-    ]);
+  it("holds a row back for a blocker set further up its tree", () => {
+    const open = [{ number: 17, title: "Payments", state: "OPEN" }];
+    const top = { blockedBy: { nodes: open }, parent: null };
+    const above = { blockedBy: { nodes: [] }, parent: top };
+    expect(read([issue({ parent: [], above })]).links?.blocker).toMatchObject({
+      number: 17,
+      viaParent: true,
+    });
   });
-
-  it("unfolds every visible repository and leaves the rest folded", () => {
-    expect(expandAllRepos(["me/app", "me/hq", "me/old"], ["me/app", "me/hq"])).toEqual([
-      "me/old",
-    ]);
-    expect(expandAllRepos(["me/old"], ["me/app"])).toEqual(["me/old"]);
-    expect(expandAllRepos(["me/app"], [])).toEqual(["me/app"]);
-    expect(expandAllRepos([], ["me/app"])).toEqual([]);
+  it("frees a row whose blockers have all closed", () => {
+    const closed = [{ number: 1, title: "Done", state: "CLOSED" }];
+    expect(read([issue({ own: closed, parent: closed })]).links?.blocker).toBeNull();
   });
-
-  it("names the repositories currently arranged in the active panes", () => {
-    const kinds = {
-      issue: [
-        item({ id: 1, kind: "issue", repo: "me/app", updatedAt: "2024-06-02" }),
-        item({ id: 2, kind: "issue", repo: "me/hq", updatedAt: "2024-06-01" }),
+  it("reads a pull request, with no checks as null", () => {
+    const row = read(
+      [
+        {
+          __typename: "PullRequest",
+          id: "PR_1",
+          additions: 401,
+          deletions: 10,
+          mergeable: "MERGEABLE",
+          mergeStateStatus: "CLEAN",
+          reviewDecision: null,
+          commits: { nodes: [{ commit: { statusCheckRollup: null } }] },
+        },
       ],
-      pr: [
-        item({
-          id: 3,
-          kind: "pr",
-          repo: "me/app",
-          updatedAt: "2024-06-03",
-          title: "Ship it",
-        }),
-        item({
-          id: 4,
-          kind: "pr",
-          repo: "them/other",
-          updatedAt: "2024-06-04",
-          title: "Elsewhere",
-        }),
-      ],
-    };
-    const views = {
-      issue: { repo: "all", search: "", sort: "recent" as const, limit: 50 },
-      pr: { repo: "all", search: "", sort: "recent" as const, limit: 50 },
-    };
-    expect(visibleWorkRepos(kinds, views, "both")).toEqual([
-      "me/app",
-      "me/hq",
-      "them/other",
-    ]);
-    expect(visibleWorkRepos(kinds, views, "issue")).toEqual(["me/app", "me/hq"]);
-    expect(visibleWorkRepos(kinds, views, "pr")).toEqual([
-      "me/app",
-      "them/other",
-    ]);
-    expect(
-      visibleWorkRepos(kinds, {
-        ...views,
-        issue: { ...views.issue, repo: "me/hq" },
-      }, "both"),
-    ).toEqual(["me/app", "me/hq", "them/other"]);
-    expect(
-      visibleWorkRepos(kinds, {
-        ...views,
-        pr: { ...views.pr, limit: 1 },
-      }, "pr"),
-    ).toEqual(["them/other"]);
+      item({ kind: "pr", nodeId: "PR_1" }),
+    );
+    expect(row.pull).toEqual({
+      additions: 401,
+      deletions: 10,
+      mergeable: "MERGEABLE",
+      mergeState: "CLEAN",
+      checks: null,
+      review: null,
+    });
+  });
+  it("leaves a row GitHub would not describe as it was, without the node id", () => {
+    expect(read([null])).toEqual(item());
   });
 });

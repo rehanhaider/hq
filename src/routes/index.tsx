@@ -877,11 +877,10 @@ function WaitingCard() {
 
               {data.waiting.length ? (
                 <>
-                  {/* The Overview's order, labelled so it is not read as
-                      recency: review requests and assignments together, the
-                      quietest first, with the reason on each row. It replaces
-                      the oldest-created order that #10 and #124 chose, so Home
-                      and Overview agree on what to act on first. */}
+                  {/* Labelled so it is not read as recency: review requests and
+                      assignments together, the quietest first, with the reason
+                      on each row. The GitHub Overview lays the same rows out by
+                      next step instead, so the two lists differ. */}
                   <h3
                     id="waiting-order"
                     className="mt-3 text-xs text-muted-foreground"
