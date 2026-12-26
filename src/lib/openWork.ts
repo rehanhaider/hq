@@ -19,8 +19,9 @@ export type WorkLinks = {
   } | null;
   sub: { total: number; completed: number };
   /**
-   * The first open issue it waits on, and how many there are. A child whose
-   * parent is blocked is blocked too: GitHub records that only on the parent.
+   * The first open issue it waits on, and how many there are. A child is
+   * blocked when any parent above it is: GitHub records that only on the
+   * issue the blocker was set on.
    */
   blocker: {
     number: number;
@@ -36,6 +37,8 @@ export type WorkPull = {
   additions: number;
   deletions: number;
   mergeable: string;
+  /** Conflicts aside: whether branch protection would let it merge as it is. */
+  mergeState: string;
   /** `null` when no check has reported on the last commit. */
   checks: string | null;
   review: string | null;
@@ -296,6 +299,15 @@ const blockersSchema = z.object({
   ),
 });
 const subIssuesSchema = z.object({ total: z.number(), completed: z.number() });
+/** An issue above another, up to the top of its tree. */
+type Ancestor = {
+  blockedBy: z.infer<typeof blockersSchema>;
+  parent?: Ancestor | null;
+};
+const ancestorSchema: z.ZodType<Ancestor> = z.object({
+  blockedBy: blockersSchema,
+  parent: z.lazy(() => ancestorSchema.nullish()),
+});
 const issueDetailSchema = z.object({
   __typename: z.literal("Issue"),
   id: z.string(),
@@ -306,6 +318,7 @@ const issueDetailSchema = z.object({
       repository: z.object({ nameWithOwner: z.string() }),
       subIssuesSummary: subIssuesSchema,
       blockedBy: blockersSchema,
+      parent: ancestorSchema.nullish(),
     })
     .nullable(),
   subIssuesSummary: subIssuesSchema,
@@ -318,6 +331,7 @@ const pullDetailSchema = z.object({
   additions: z.number(),
   deletions: z.number(),
   mergeable: z.string(),
+  mergeStateStatus: z.string(),
   reviewDecision: z.string().nullable(),
   commits: z.object({
     nodes: z.array(
@@ -344,19 +358,32 @@ export type WorkDetail = NonNullable<
   z.infer<typeof detailResponseSchema>["data"]["nodes"][number]
 >;
 
+/** GitHub nests sub-issues eight levels deep, so a leaf has seven above it. */
+const ANCESTORS = 7;
+/** The parents above the first one, each asked only what it waits on. */
+function ancestorQuery(levels: number): string {
+  return levels ? ` parent{blockedBy(first:50){...B}${ancestorQuery(levels - 1)}}` : "";
+}
 export const DETAIL_QUERY = `query($ids:[ID!]!){nodes(ids:$ids){__typename
-... on Issue{id parent{number title repository{nameWithOwner} subIssuesSummary{total completed} blockedBy(first:50){...B}} subIssuesSummary{total completed} issueDependenciesSummary{blocking} blockedBy(first:50){...B}}
-... on PullRequest{id additions deletions mergeable reviewDecision commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}
+... on Issue{id parent{number title repository{nameWithOwner} subIssuesSummary{total completed} blockedBy(first:50){...B}${ancestorQuery(ANCESTORS - 1)}} subIssuesSummary{total completed} issueDependenciesSummary{blocking} blockedBy(first:50){...B}}
+... on PullRequest{id additions deletions mergeable mergeStateStatus reviewDecision commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}
 fragment B on IssueConnection{nodes{number title state}}`;
 
 function openBlocker(
-  blockers: z.infer<typeof blockersSchema> | undefined,
+  blockers: z.infer<typeof blockersSchema>,
   viaParent: boolean,
 ): WorkLinks["blocker"] {
-  const open = blockers?.nodes.filter((node) => node.state === "OPEN") ?? [];
+  const open = blockers.nodes.filter((node) => node.state === "OPEN");
   const first = open[0];
   return first
     ? { number: first.number, title: first.title, count: open.length, viaParent }
+    : null;
+}
+
+/** The nearest open blocker on any issue above, however far up it was set. */
+function inheritedBlocker(above?: Ancestor | null): WorkLinks["blocker"] {
+  return above
+    ? (openBlocker(above.blockedBy, true) ?? inheritedBlocker(above.parent))
     : null;
 }
 
@@ -375,6 +402,7 @@ export function withDetails(
           additions: detail.additions,
           deletions: detail.deletions,
           mergeable: detail.mergeable,
+          mergeState: detail.mergeStateStatus,
           checks: detail.commits.nodes[0]?.commit.statusCheckRollup?.state ?? null,
           review: detail.reviewDecision,
         },
@@ -392,9 +420,7 @@ export function withDetails(
             }
           : null,
         sub: detail.subIssuesSummary,
-        blocker:
-          openBlocker(detail.blockedBy, false) ??
-          openBlocker(parent?.blockedBy, true),
+        blocker: openBlocker(detail.blockedBy, false) ?? inheritedBlocker(parent),
         unblocks: detail.issueDependenciesSummary.blocking,
       },
     };

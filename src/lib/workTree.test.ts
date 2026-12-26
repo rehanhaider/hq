@@ -107,6 +107,12 @@ describe("projects", () => {
       ["Other issues", [12]],
     ]);
     expect([app?.closed, app?.total, app?.count]).toEqual([2, 5, 4]);
+    // The parent of parents has no group, so the one under it links to it.
+    expect(app?.groups[0]?.partOf).toEqual({
+      number: 4,
+      title: "Parent 4",
+      url: "https://github.com/me/app/issues/4",
+    });
   });
   it("puts the newest parent first when two are level", () => {
     const work = feed([
@@ -130,7 +136,7 @@ describe("badgeOf", () => {
       kind: "pr",
       reasons: ["authored"],
       links: undefined,
-      pull: { additions: 1, deletions: 1, mergeable, checks: null, review: null },
+      pull: { additions: 1, deletions: 1, mergeable, mergeState: "CLEAN", checks: null, review: null },
     });
   it("says merge only when nothing is in the way", () => {
     expect(badgeOf({ item: pull("MERGEABLE"), step: "finish" })).toBe("Merge");

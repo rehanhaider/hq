@@ -15,6 +15,8 @@ export type WorkGroup = {
   number: number;
   /** The parent on GitHub; the group of rows without one has none. */
   url?: string;
+  /** The parent's own parent, which is not a group here and has no other link. */
+  partOf?: { number: number; title: string; url: string };
   /** Sub-issues closed and in all, whoever has them. */
   progress?: { completed: number; total: number };
   rows: WorkRow[];
@@ -33,6 +35,8 @@ export type Project = {
 const ORDER: Step[] = ["finish", "decide", "start", "blocked", "others"];
 const ACTIONABLE: Step[] = ["finish", "decide", "start"];
 
+const issueUrl = (of: { repo: string; number: number }) =>
+  `https://github.com/${of.repo}/issues/${of.number}`;
 const parentKey = (repo: string, number: number) => `${repo}#${number}`;
 
 function byStep(a: WorkRow, b: WorkRow) {
@@ -64,7 +68,7 @@ function project(repo: string, items: WorkItem[], login?: string): Project {
       key,
       title: of.title,
       number: of.number,
-      url: `https://github.com/${of.repo}/issues/${of.number}`,
+      url: issueUrl(of),
       progress: { completed: sub.completed, total: sub.total },
       rows: [],
     };
@@ -78,7 +82,8 @@ function project(repo: string, items: WorkItem[], login?: string): Project {
     const parent = of?.repo === repo ? of : null;
     const above = parent ? parentKey(parent.repo, parent.number) : null;
     if (item.links?.sub.total) {
-      group(parentKey(item.repo, item.number), item, item.links.sub);
+      const made = group(parentKey(item.repo, item.number), item, item.links.sub);
+      if (of) made.partOf = { number: of.number, title: of.title, url: issueUrl(of) };
       if (above) nested.add(above);
       continue;
     }

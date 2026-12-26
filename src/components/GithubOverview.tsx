@@ -56,8 +56,8 @@ export function GithubOverview({ filters }: { filters: Filters }) {
       </div>
     );
 
-  const columns = lanes(data, repoScope(filters.repo));
-  const total = STEPS.reduce((sum, { step }) => sum + columns[step].length, 0);
+  const repos = repoScope(filters.repo);
+  const columns = lanes(data, repos);
   const error = work.error?.message ?? data?.error;
 
   return (
@@ -72,7 +72,7 @@ export function GithubOverview({ filters }: { filters: Filters }) {
         </p>
       ) : null}
 
-      {isInboxZero(data, total, work.error) ? (
+      {isInboxZero(data, repos, work.error) ? (
         <div className="section flex min-h-48 flex-col items-center justify-center px-5 py-12 text-center">
           <h2 className="font-semibold">Nothing needs you</h2>
           <p className="mt-2 max-w-sm text-sm leading-relaxed text-muted-foreground">

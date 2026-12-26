@@ -200,4 +200,36 @@ describe("open work details", () => {
     expect(work.mine.map((item) => Boolean(item.links))).toEqual([false, true]);
     expect(work.error).toMatch(/wrong column/);
   });
+
+  it("waits for the next minute rather than run past the search limit", async () => {
+    vi.useFakeTimers();
+    // Three full searches are thirty pages: more than one minute allows.
+    const at: number[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input));
+        if (url.pathname === "/user") return json({ login: "me", id: 1 });
+        if (url.pathname.startsWith("/user/")) return json([]);
+        if (url.pathname === "/graphql") return json({ data: { nodes: [] } });
+        at.push(Date.now());
+        if (at.filter((time) => Date.now() - time < 60000).length > 30)
+          return new Response("{}", { status: 429 });
+        if (url.searchParams.get("q")?.includes("no:assignee"))
+          return json({ items: [] });
+        const from = (Number(url.searchParams.get("page")) - 1) * 100;
+        const items = Array.from({ length: 100 }, (_, n) => found(from + n + 1));
+        const response = json({ items });
+        response.headers.set("link", 'rel="next"');
+        return response;
+      }),
+    );
+    const { loadOpenWork } = await import("./openWork");
+    const loading = loadOpenWork();
+    await vi.advanceTimersByTimeAsync(130000);
+    const work = await loading;
+    expect(at).toHaveLength(31);
+    expect(work.error).toBeUndefined();
+    expect(work.mine).toHaveLength(1000);
+  });
 });

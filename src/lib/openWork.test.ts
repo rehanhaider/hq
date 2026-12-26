@@ -184,7 +184,7 @@ describe("age", () => {
 
 describe("withDetails", () => {
   type Blocker = { number: number; title: string; state: string };
-  const issue = (over: { own?: Blocker[]; parent?: Blocker[] }) => ({
+  const issue = (over: { own?: Blocker[]; parent?: Blocker[]; above?: unknown }) => ({
     __typename: "Issue",
     id: "I_1",
     parent: over.parent
@@ -194,6 +194,7 @@ describe("withDetails", () => {
           repository: { nameWithOwner: "me/app" },
           subIssuesSummary: { total: 9, completed: 2 },
           blockedBy: { nodes: over.parent },
+          parent: over.above,
         }
       : null,
     subIssuesSummary: { total: 0, completed: 0 },
@@ -238,6 +239,15 @@ describe("withDetails", () => {
     });
     expect(row.links?.blocker).toMatchObject({ number: 17, viaParent: true });
   });
+  it("holds a row back for a blocker set further up its tree", () => {
+    const open = [{ number: 17, title: "Payments", state: "OPEN" }];
+    const top = { blockedBy: { nodes: open }, parent: null };
+    const above = { blockedBy: { nodes: [] }, parent: top };
+    expect(read([issue({ parent: [], above })]).links?.blocker).toMatchObject({
+      number: 17,
+      viaParent: true,
+    });
+  });
   it("frees a row whose blockers have all closed", () => {
     const closed = [{ number: 1, title: "Done", state: "CLOSED" }];
     expect(read([issue({ own: closed, parent: closed })]).links?.blocker).toBeNull();
@@ -251,6 +261,7 @@ describe("withDetails", () => {
           additions: 401,
           deletions: 10,
           mergeable: "MERGEABLE",
+          mergeStateStatus: "CLEAN",
           reviewDecision: null,
           commits: { nodes: [{ commit: { statusCheckRollup: null } }] },
         },
@@ -261,6 +272,7 @@ describe("withDetails", () => {
       additions: 401,
       deletions: 10,
       mergeable: "MERGEABLE",
+      mergeState: "CLEAN",
       checks: null,
       review: null,
     });

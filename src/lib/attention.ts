@@ -69,16 +69,18 @@ export function reasonLabel(
 
 /**
  * Inbox-zero is a claim that the lists are empty, not a stand-in for a
- * failed or partial fetch. Disconnected and errored payloads stay out.
+ * failed or partial fetch. Disconnected and errored payloads stay out. It
+ * reads the feed, not the columns: a parent with work left is in no column,
+ * and is open all the same.
  */
 export function isInboxZero(
   work: OpenWork | undefined,
-  totalWaiting: number,
+  repos: RepoFilter = "all",
   queryError?: unknown,
 ): boolean {
   if (!work?.connected) return false;
   if (queryError || work.error) return false;
-  return totalWaiting === 0;
+  return ![...work.mine, ...work.triage].some((item) => inRepos(item, repos));
 }
 
 /**

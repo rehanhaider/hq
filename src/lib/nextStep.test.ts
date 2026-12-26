@@ -13,6 +13,7 @@ const pull = (overrides: Partial<WorkPull> = {}): WorkPull => ({
   additions: 1,
   deletions: 1,
   mergeable: "MERGEABLE",
+  mergeState: "CLEAN",
   checks: null,
   review: null,
   ...overrides,
@@ -138,6 +139,9 @@ describe("actionOf", () => {
     [pr({ pull: pull({ checks: "PENDING" }) }), "Wait for checks"],
     [pr({ pull: pull({ review: "CHANGES_REQUESTED" }) }), "Answer the review"],
     [pr({ pull: pull({ review: "REVIEW_REQUIRED" }) }), "Wait for review"],
+    [pr({ pull: pull({ mergeState: "BEHIND" }) }), "Update this branch"],
+    [pr({ pull: pull({ mergeState: "BLOCKED" }) }), "See what blocks the merge"],
+    [pr({ pull: pull({ mergeState: "UNKNOWN" }) }), "Check this pull request"],
   ])("never says merge while something is in the way", (row, expected) => {
     expect(actionOf(row, "finish").label).toBe(expected);
   });

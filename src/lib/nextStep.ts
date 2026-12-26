@@ -125,6 +125,9 @@ export function topPicks(items: WorkItem[], limit: number, perRepo = 2) {
 export type Tone = "go" | "hold" | "wait";
 export type Action = { label: string; tone: Tone };
 
+/** The states in which GitHub's own merge button works. */
+const MERGE_STATES = ["CLEAN", "HAS_HOOKS", "UNSTABLE"];
+
 function pullAction(item: WorkItem): Action {
   const pull = item.pull;
   if (item.draft) return { label: "Finish this draft", tone: "hold" };
@@ -139,7 +142,11 @@ function pullAction(item: WorkItem): Action {
     return { label: "Wait for checks", tone: "wait" };
   if (pull.review === "REVIEW_REQUIRED")
     return { label: "Wait for review", tone: "wait" };
-  if (pull.mergeable === "MERGEABLE")
+  if (pull.mergeState === "BEHIND")
+    return { label: "Update this branch", tone: "hold" };
+  if (pull.mergeState === "BLOCKED")
+    return { label: "See what blocks the merge", tone: "wait" };
+  if (pull.mergeable === "MERGEABLE" && MERGE_STATES.includes(pull.mergeState))
     return { label: "Merge this pull request", tone: "go" };
   return { label: "Check this pull request", tone: "wait" };
 }
@@ -188,7 +195,13 @@ export function whyOf(item: WorkItem, step: Step): string {
     const checks = item.pull.checks
       ? (CHECKS[item.pull.checks] ?? "")
       : "No checks have run.";
-    return `${merge} ${checks}`.trim();
+    const state =
+      item.pull.mergeState === "BEHIND"
+        ? "The base branch has moved on."
+        : item.pull.mergeState === "BLOCKED"
+          ? "A branch rule is not met."
+          : "";
+    return [merge, checks, state].filter(Boolean).join(" ");
   }
   if (step === "triage" || step === "others") return "";
   const links = item.links;

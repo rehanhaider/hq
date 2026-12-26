@@ -158,6 +158,7 @@ function Group({
   onToggle: () => void;
 }) {
   const { progress } = group;
+  const done = progress && progress.completed >= progress.total;
   return (
     <section
       aria-label={group.title}
@@ -199,30 +200,45 @@ function Group({
           </span>
         )}
       </button>
-      {!open ? null : group.rows.length ? (
+      {open && group.rows.length ? (
         <ul>
           {group.rows.map((row) => (
             <Row key={row.item.id} row={row} />
           ))}
         </ul>
-      ) : (
+      ) : null}
+      {open && group.url ? (
         <p className="border-t px-3.5 py-2.5 text-[0.8125rem] text-muted-foreground sm:pl-9.5">
-          {progress && progress.completed >= progress.total
+          {done
             ? "Every sub-issue is closed. "
-            : "Its open sub-issues are not yours. "}
-          <a
-            href={group.url}
-            target="_blank"
-            rel="noreferrer"
-            className="font-medium text-primary hover:underline"
-          >
-            {progress && progress.completed >= progress.total
-              ? "Close this parent"
-              : "Open it on GitHub"}
-          </a>
+            : group.rows.length
+              ? ""
+              : "Its open sub-issues are not yours. "}
+          <ParentLink href={group.url}>
+            {done ? "Close this parent" : "Open this parent on GitHub"}
+          </ParentLink>
+          {group.partOf ? (
+            <>
+              , part of{" "}
+              <ParentLink href={group.partOf.url}>{group.partOf.title}</ParentLink>
+            </>
+          ) : null}
         </p>
-      )}
+      ) : null}
     </section>
+  );
+}
+
+function ParentLink({ href, children }: { href: string; children: React.ReactNode }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className="font-medium text-primary hover:underline"
+    >
+      {children}
+    </a>
   );
 }
 

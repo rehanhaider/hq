@@ -72,9 +72,30 @@ function stale<T>(
   return hit ? { value: hit.value, error: message } : { error: message };
 }
 
+/**
+ * GitHub allows thirty searches a minute, and a refused page costs its whole
+ * search. Every page of every search takes a place here first, a few short of
+ * the limit, so a long list waits for the next minute instead of failing.
+ */
+const SEARCHES_PER_MINUTE = 25;
+const searches: number[] = [];
+async function searchTurn() {
+  for (;;) {
+    const now = Date.now();
+    while (searches[0] !== undefined && now - searches[0] >= 60000) searches.shift();
+    const oldest = searches[0];
+    if (oldest === undefined || searches.length < SEARCHES_PER_MINUTE) {
+      searches.push(now);
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 60000 - (now - oldest)));
+  }
+}
+
 async function searchPages(client: GithubClient, query: string) {
   const raw: z.infer<typeof searchResponseSchema>["items"] = [];
   for (let page = 1; page * 100 <= CAP; page++) {
+    await searchTurn();
     const response = await client.request(
       `/search/issues?${new URLSearchParams({
         q: query,

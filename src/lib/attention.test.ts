@@ -92,13 +92,20 @@ describe("isInboxZero", () => {
   );
 
   it("is true only when connected lists are empty and the fetch succeeded", () => {
-    expect(isInboxZero(empty, 0)).toBe(true);
-    expect(isInboxZero(empty, 3)).toBe(false);
-    expect(isInboxZero(undefined, 0)).toBe(false);
+    expect(isInboxZero(empty)).toBe(true);
+    expect(isInboxZero(undefined)).toBe(false);
+  });
+
+  it("counts an open parent that no column shows, inside the repo filter", () => {
+    const sub = { total: 3, completed: 1 };
+    const links = { parent: null, sub, blocker: null, unblocks: 0 };
+    const work = { ...empty, mine: [item({ reasons: ["assigned"], links })] };
+    expect(isInboxZero(work)).toBe(false);
+    expect(isInboxZero(work, ["me/other"])).toBe(true);
   });
 
   it("is false when the query failed or GitHub returned an error", () => {
-    expect(isInboxZero(empty, 0, new Error("rate limit"))).toBe(false);
+    expect(isInboxZero(empty, "all", new Error("rate limit"))).toBe(false);
     expect(
       isInboxZero(
         buildOpenWork(
@@ -106,7 +113,6 @@ describe("isInboxZero", () => {
           "2026-09-14T00:00:00Z",
           "GitHub request limit reached.",
         ),
-        0,
       ),
     ).toBe(false);
   });
