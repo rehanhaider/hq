@@ -1,12 +1,15 @@
 import { z } from "zod";
 import {
   buildOpenWork,
+  DETAIL_QUERY,
+  detailResponseSchema,
   emptyOpenWork,
   normaliseAll,
   searchResponseSchema,
   sweepQueries,
+  withDetails,
 } from "../lib/openWork";
-import type { OpenWork, WorkItem } from "../lib/openWork";
+import type { OpenWork, WorkDetail, WorkItem } from "../lib/openWork";
 import { getStore } from "./db";
 import { github, type GithubClient } from "./github";
 
@@ -19,8 +22,13 @@ import { github, type GithubClient } from "./github";
 const TTL = 60000;
 /** The account, its orgs, and the repos it only collaborates on move slowly. */
 const ACCOUNT_TTL = 300000;
-/** Three pages of a hundred is as deep as any of these lists needs to go. */
-const CAP = 300;
+/**
+ * As deep as GitHub's search goes. A shorter list is not only shorter: an
+ * issue missing from the assigned search reads as somebody else's.
+ */
+const CAP = 1000;
+/** Rows whose details are asked for in one GraphQL request. */
+const DETAIL_BATCH = 50;
 
 type Cached<T> = { at: number; value: T };
 const cache = new Map<string, Cached<unknown>>();
@@ -80,6 +88,39 @@ async function searchPages(client: GithubClient, query: string) {
     if (body.items.length < 100 || !response.next) break;
   }
   return raw;
+}
+
+/**
+ * What search leaves out: blockers, parents, and what a pull request still
+ * needs. A batch that fails costs its own rows their details and nothing else.
+ */
+async function loadDetails(
+  client: GithubClient,
+  items: WorkItem[],
+  note: (message: string) => void,
+) {
+  const ids = [...new Set(items.flatMap((item) => item.nodeId ?? []))];
+  const batches: string[][] = [];
+  for (let at = 0; at < ids.length; at += DETAIL_BATCH)
+    batches.push(ids.slice(at, at + DETAIL_BATCH));
+  const details = new Map<string, WorkDetail>();
+  await pool(batches, 3, async (batch) => {
+    try {
+      const response = await client.request("/graphql", {
+        method: "POST",
+        body: JSON.stringify({ query: DETAIL_QUERY, variables: { ids: batch } }),
+      });
+      const { data, errors } = detailResponseSchema.parse(response.body);
+      for (const node of data.nodes) if (node) details.set(node.id, node);
+      if (errors?.length) throw new Error(errors[0]?.message);
+    } catch (error) {
+      console.error("Open work details failed:", error);
+      note(
+        "GitHub did not return the blockers and merge state for some rows. They may be in the wrong column until the next refresh.",
+      );
+    }
+  });
+  return details;
 }
 
 const orgsSchema = z.array(z.object({ login: z.string() }));
@@ -224,20 +265,28 @@ export async function loadOpenWork(): Promise<OpenWork> {
 
   // A few at a time: search allows thirty requests a minute, and one query
   // after another is slow enough that the page waits on it.
+  // Archived repositories are read-only, so nothing in them can be acted on.
   const all = [
-    "is:open assignee:@me",
-    "is:open review-requested:@me",
-    "is:open author:@me",
+    "is:open archived:false assignee:@me",
+    "is:open archived:false review-requested:@me",
+    "is:open archived:false author:@me",
     ...queries,
   ];
   const results = await pool(all, 6, run);
   const [assigned = [], reviewRequested = [], authored = []] = results;
   const everything = results.slice(3).flat();
 
-  return buildOpenWork(
+  const work = buildOpenWork(
     { assigned, reviewRequested, authored, everything },
     fetchedAt,
-    errors.length ? errors.join(" ") : undefined,
+    undefined,
     login,
   );
+  const details = await loadDetails(client, work.mine, note);
+  return {
+    ...work,
+    mine: withDetails(work.mine, details),
+    triage: withDetails(work.triage, details),
+    ...(errors.length ? { error: errors.join(" ") } : {}),
+  };
 }

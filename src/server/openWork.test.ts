@@ -125,3 +125,79 @@ describe("cachedOpenWork", () => {
     );
   });
 });
+
+describe("open work details", () => {
+  const found = (id: number, assignee = "me") => ({
+    id,
+    node_id: `I_${id}`,
+    number: id,
+    title: `Issue ${id}`,
+    html_url: `https://github.com/me/app/issues/${id}`,
+    repository_url: "https://api.github.com/repos/me/app",
+    user: { login: "me" },
+    created_at: "2026-09-01T00:00:00Z",
+    updated_at: "2026-09-05T00:00:00Z",
+    assignees: [{ login: assignee }],
+  });
+  /** A GitHub with `total` issues assigned to me and an answer for GraphQL. */
+  function assigned(total: number, graphql: (ids: string[]) => unknown) {
+    const batches: string[][] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(String(input));
+        if (url.pathname === "/user") return json({ login: "me", id: 1 });
+        if (url.pathname.startsWith("/user/")) return json([]);
+        if (url.pathname === "/graphql") {
+          const { ids } = JSON.parse(String(init?.body)).variables;
+          batches.push(ids);
+          return json(graphql(ids));
+        }
+        if (url.searchParams.get("q") !== "is:open archived:false assignee:@me")
+          return json({ items: [] });
+        const from = (Number(url.searchParams.get("page")) - 1) * 100;
+        const items = Array.from(
+          { length: Math.max(0, Math.min(100, total - from)) },
+          (_, n) => found(from + n + 1),
+        );
+        const response = json({ items });
+        if (from + 100 < total) response.headers.set("link", 'rel="next"');
+        return response;
+      }),
+    );
+    return batches;
+  }
+  const detail = (id: string) => ({
+    __typename: "Issue",
+    id,
+    parent: null,
+    subIssuesSummary: { total: 0, completed: 0 },
+    issueDependenciesSummary: { blocking: 2 },
+    blockedBy: { nodes: [] },
+  });
+
+  it("reads past three hundred rows and describes every one", async () => {
+    const batches = assigned(302, (ids) => ({
+      data: { nodes: ids.map(detail) },
+    }));
+    const { loadOpenWork } = await import("./openWork");
+    const work = await loadOpenWork();
+    expect(work.error).toBeUndefined();
+    expect(work.mine).toHaveLength(302);
+    expect(work.mine.every((item) => item.links?.unblocks === 2)).toBe(true);
+    expect(batches.every((ids) => ids.length <= 50)).toBe(true);
+    expect(batches.flat()).toHaveLength(302);
+  });
+
+  it("keeps the rows and says so when GitHub withholds some details", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    assigned(2, (ids) => ({
+      data: { nodes: ids.map((id) => (id === "I_1" ? null : detail(id))) },
+      errors: [{ message: "Resource protected by organization SAML" }],
+    }));
+    const { loadOpenWork } = await import("./openWork");
+    const work = await loadOpenWork();
+    expect(work.mine.map((item) => Boolean(item.links))).toEqual([false, true]);
+    expect(work.error).toMatch(/wrong column/);
+  });
+});

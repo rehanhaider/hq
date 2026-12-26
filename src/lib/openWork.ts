@@ -9,8 +9,41 @@ import { z } from "zod";
 export type WorkLabel = { name: string; color: string };
 /** Which search found the row: why it is waiting on the signed-in login. */
 export type WorkReason = "assigned" | "review" | "authored";
+/** How an issue sits among the others, from GitHub's sub-issues and dependencies. */
+export type WorkLinks = {
+  parent: {
+    repo: string;
+    number: number;
+    title: string;
+    sub: { total: number; completed: number };
+  } | null;
+  sub: { total: number; completed: number };
+  /**
+   * The first open issue it waits on, and how many there are. A child whose
+   * parent is blocked is blocked too: GitHub records that only on the parent.
+   */
+  blocker: {
+    number: number;
+    title: string;
+    count: number;
+    viaParent: boolean;
+  } | null;
+  /** Open issues that wait on this one. */
+  unblocks: number;
+};
+/** What stands between a pull request and its merge, in GitHub's own words. */
+export type WorkPull = {
+  additions: number;
+  deletions: number;
+  mergeable: string;
+  /** `null` when no check has reported on the last commit. */
+  checks: string | null;
+  review: string | null;
+};
 export type WorkItem = {
   id: number;
+  /** GraphQL's id for the same row, which is how its details are asked for. */
+  nodeId?: string;
   kind: "issue" | "pr";
   repo: string;
   number: number;
@@ -24,6 +57,9 @@ export type WorkItem = {
   /** Nobody has picked it up: the one thing that makes a row triage. */
   unassigned: boolean;
   reasons: WorkReason[];
+  /** Read for my own rows only, and absent when GitHub would not say. */
+  links?: WorkLinks;
+  pull?: WorkPull;
 };
 /**
  * Two lists, because there are two reasons to look: the work that is mine,
@@ -42,6 +78,7 @@ export type OpenWork = {
 
 export const searchItemSchema = z.object({
   id: z.number(),
+  node_id: z.string().optional(),
   number: z.number(),
   title: z.string(),
   html_url: z.string(),
@@ -82,6 +119,7 @@ export function normalise(raw: SearchItem): WorkItem {
   ];
   return {
     id: raw.id,
+    ...(raw.node_id ? { nodeId: raw.node_id } : {}),
     kind: raw.pull_request ? "pr" : "issue",
     repo: repoOf(raw.repository_url),
     number: raw.number,
@@ -141,14 +179,6 @@ export function byOldestCreated(a: WorkItem, b: WorkItem) {
   );
 }
 
-/** Issues and pull requests apart, for the attention figures. */
-export function countKinds(items: WorkItem[]) {
-  return {
-    issues: items.filter((item) => item.kind === "issue").length,
-    prs: items.filter((item) => item.kind === "pr").length,
-  };
-}
-
 /**
  * The two lists. Mine is the union of the three personal searches — assigned
  * to me, waiting on my review, opened by me — deduped into one row per id.
@@ -205,7 +235,9 @@ export function emptyOpenWork(
  * The sweep across everything the account reaches. GitHub's search ANDs a
  * repeated `user:`/`org:`/`repo:` qualifier — two owners at once match
  * nothing — so the owners are OR'd inside one query instead, and the query is
- * split so no single one carries an unreasonable pile of terms.
+ * split so no single one carries an unreasonable pile of terms. Only
+ * unassigned rows are asked for: triage is all the sweep feeds, and search
+ * allows too few requests a minute to page through the rest.
  */
 const TERMS_PER_QUERY = 6;
 /** Past four batches the collaborations are a long tail, not a workload. */
@@ -235,7 +267,7 @@ export function sweepQueries(
   const used = repos.slice(0, MAX_COLLABORATION_QUERIES);
   return {
     queries: [...groups, ...used].map(
-      (group) => `is:open (${group.join(" OR ")})`,
+      (group) => `is:open archived:false no:assignee (${group.join(" OR ")})`,
     ),
     skipped: collaborations.length - used.flat().length,
   };
@@ -258,183 +290,113 @@ export function age(iso: string, now = Date.now()) {
   return `${Math.floor(days / 365)}y`;
 }
 
+const blockersSchema = z.object({
+  nodes: z.array(
+    z.object({ number: z.number(), title: z.string(), state: z.string() }),
+  ),
+});
+const subIssuesSchema = z.object({ total: z.number(), completed: z.number() });
+const issueDetailSchema = z.object({
+  __typename: z.literal("Issue"),
+  id: z.string(),
+  parent: z
+    .object({
+      number: z.number(),
+      title: z.string(),
+      repository: z.object({ nameWithOwner: z.string() }),
+      subIssuesSummary: subIssuesSchema,
+      blockedBy: blockersSchema,
+    })
+    .nullable(),
+  subIssuesSummary: subIssuesSchema,
+  issueDependenciesSummary: z.object({ blocking: z.number() }),
+  blockedBy: blockersSchema,
+});
+const pullDetailSchema = z.object({
+  __typename: z.literal("PullRequest"),
+  id: z.string(),
+  additions: z.number(),
+  deletions: z.number(),
+  mergeable: z.string(),
+  reviewDecision: z.string().nullable(),
+  commits: z.object({
+    nodes: z.array(
+      z.object({
+        commit: z.object({
+          statusCheckRollup: z.object({ state: z.string() }).nullable(),
+        }),
+      }),
+    ),
+  }),
+});
+/** A row the token may not read comes back as `null`, with a message beside it. */
+export const detailResponseSchema = z.object({
+  data: z.object({
+    nodes: z.array(
+      z
+        .discriminatedUnion("__typename", [issueDetailSchema, pullDetailSchema])
+        .nullable(),
+    ),
+  }),
+  errors: z.array(z.object({ message: z.string() })).optional(),
+});
+export type WorkDetail = NonNullable<
+  z.infer<typeof detailResponseSchema>["data"]["nodes"][number]
+>;
 
-/**
- * How the Work view is being read: one list at a time. The tab is the first
- * filter, the rest narrow it, and the arranging below is pure so the view can
- * stay a rendering of it.
- */
-export type WorkTab = "mine" | "triage";
-/** One kind of row, and the two panes the view is split into. */
-export type WorkKind = WorkItem["kind"];
-export type WorkSort = "recent" | "oldest";
-export type WorkFilter = { repo: string; search: string };
-export type WorkView = WorkFilter & { sort: WorkSort; limit: number };
-export type WorkGroup = { repo: string; items: WorkItem[] };
+export const DETAIL_QUERY = `query($ids:[ID!]!){nodes(ids:$ids){__typename
+... on Issue{id parent{number title repository{nameWithOwner} subIssuesSummary{total completed} blockedBy(first:50){...B}} subIssuesSummary{total completed} issueDependenciesSummary{blocking} blockedBy(first:50){...B}}
+... on PullRequest{id additions deletions mergeable reviewDecision commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}
+fragment B on IssueConnection{nodes{number title state}}`;
 
-/** The one list a tab stands for. */
-export function tabItems(work: OpenWork | undefined, tab: WorkTab): WorkItem[] {
-  if (!work) return [];
-  return tab === "triage" ? work.triage : work.mine;
+function openBlocker(
+  blockers: z.infer<typeof blockersSchema> | undefined,
+  viaParent: boolean,
+): WorkLinks["blocker"] {
+  const open = blockers?.nodes.filter((node) => node.state === "OPEN") ?? [];
+  const first = open[0];
+  return first
+    ? { number: first.number, title: first.title, count: open.length, viaParent }
+    : null;
 }
 
-/**
- * Triage always names who opened the row. Mine only does when it is not the
- * signed-in login — assigned and review-requested rows are often someone
- * else's, and hiding `@author` there drops the one thing that said so.
- */
-export function showsAuthor(item: WorkItem, tab: WorkTab, login?: string) {
-  if (tab === "triage") return true;
-  return !login || item.author.toLowerCase() !== login.toLowerCase();
-}
-
-/**
- * The number on each tab, read through the filters below it — otherwise the
- * tabs say one thing while the list shows another.
- */
-export function tabCounts(work: OpenWork | undefined, filter: WorkFilter) {
-  const count = (tab: WorkTab) =>
-    tabItems(work, tab).filter((item) => matchesWork(item, filter)).length;
-  return { mine: count("mine"), triage: count("triage") };
-}
-
-export function matchesWork(item: WorkItem, filter: WorkFilter) {
-  if (filter.repo !== "all" && item.repo !== filter.repo) return false;
-  const needle = filter.search.trim().toLowerCase();
-  return !needle || item.title.toLowerCase().includes(needle);
-}
-
-/**
- * The two panes: issues on one side, pull requests on the other. Order is
- * kept, so whatever sorted the list still holds inside each half.
- */
-export function splitByKind(items: WorkItem[]) {
-  const issue: WorkItem[] = [];
-  const pr: WorkItem[] = [];
-  for (const item of items) (item.kind === "pr" ? pr : issue).push(item);
-  return { issue, pr };
-}
-
-export function byRecentUpdated(a: WorkItem, b: WorkItem) {
-  return -byOldestUpdated(a, b);
-}
-
-/**
- * The repositories in a list, the fullest first, for the repository select —
- * counted through the other filters so the numbers match the list.
- */
-export function repoOptions(
+/** The feed's rows with what GraphQL knows about them; the id has done its job. */
+export function withDetails(
   items: WorkItem[],
-  filter: WorkFilter = { repo: "all", search: "" },
-) {
-  const counts = new Map<string, number>();
-  for (const item of items)
-    if (matchesWork(item, filter))
-      counts.set(item.repo, (counts.get(item.repo) ?? 0) + 1);
-  return [...counts]
-    .map(([repo, count]) => ({ repo, count }))
-    .sort((a, b) => b.count - a.count || a.repo.localeCompare(b.repo));
-}
-
-/**
- * Filter, sort, cut to what is on screen, then gather into repositories in
- * the order they first appear — so the groups follow the sort rather than
- * fighting it.
- */
-export function arrangeWork(items: WorkItem[], view: WorkView) {
-  const matched = items.filter((item) => matchesWork(item, view));
-  const sorted = [...matched].sort(
-    view.sort === "oldest" ? byOldestUpdated : byRecentUpdated,
-  );
-  const shown = sorted.slice(0, Math.max(0, view.limit));
-  const groups = new Map<string, WorkGroup>();
-  for (const item of shown) {
-    const group = groups.get(item.repo);
-    if (group) group.items.push(item);
-    else groups.set(item.repo, { repo: item.repo, items: [item] });
-  }
-  return { total: matched.length, shown: shown.length, groups: [...groups.values()] };
-}
-
-/**
- * Which repository cards the Work view has folded shut. The list is the
- * memory; the view only asks whether a name is in it. Sibling to the pane
- * preference — same localStorage home, different key.
- */
-export const COLLAPSED_REPOS_KEY = "hq:work-collapsed-repos";
-
-type StorageLike = Pick<Storage, "getItem" | "setItem">;
-
-/** Names that should render folded; anything else stays open. */
-export function readCollapsedRepos(storage?: StorageLike | null): string[] {
-  try {
-    const raw = storage?.getItem(COLLAPSED_REPOS_KEY);
-    if (!raw) return [];
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter((entry): entry is string => typeof entry === "string");
-  } catch {
-    return [];
-  }
-}
-
-export function writeCollapsedRepos(
-  repos: readonly string[],
-  storage?: StorageLike | null,
-) {
-  try {
-    storage?.setItem(COLLAPSED_REPOS_KEY, JSON.stringify([...repos]));
-  } catch {
-    /* nothing to remember it with */
-  }
-}
-
-/** Fold or unfold one repository; order is stable for the stored list. */
-export function toggleCollapsedRepo(
-  collapsed: readonly string[],
-  repo: string,
-): string[] {
-  const next = new Set(collapsed);
-  if (next.has(repo)) next.delete(repo);
-  else next.add(repo);
-  return [...next].sort((a, b) => a.localeCompare(b));
-}
-
-/** Fold every visible repository into the collapsed set; others stay as they were. */
-export function collapseAllRepos(
-  collapsed: readonly string[],
-  visible: readonly string[],
-): string[] {
-  const next = new Set(collapsed);
-  for (const repo of visible) next.add(repo);
-  return [...next].sort((a, b) => a.localeCompare(b));
-}
-
-/** Unfold every visible repository; collapsed names not on screen stay collapsed. */
-export function expandAllRepos(
-  collapsed: readonly string[],
-  visible: readonly string[],
-): string[] {
-  if (visible.length === 0) return [...collapsed];
-  const open = new Set(visible);
-  return collapsed.filter((repo) => !open.has(repo));
-}
-
-/**
- * Repository names currently on screen in the active Work panes — the same
- * groups arrangeWork hands each pane after filters and limits.
- */
-export function visibleWorkRepos(
-  kinds: Record<WorkKind, readonly WorkItem[]>,
-  views: Record<WorkKind, WorkView>,
-  pane: "both" | WorkKind,
-): string[] {
-  const active: WorkKind[] = pane === "both" ? ["issue", "pr"] : [pane];
-  const names = new Set<string>();
-  for (const kind of active) {
-    for (const group of arrangeWork([...kinds[kind]], views[kind]).groups) {
-      names.add(group.repo);
-    }
-  }
-  return [...names].sort((a, b) => a.localeCompare(b));
+  details: Map<string, WorkDetail>,
+): WorkItem[] {
+  return items.map(({ nodeId, ...item }) => {
+    const detail = nodeId ? details.get(nodeId) : undefined;
+    if (!detail) return item;
+    if (detail.__typename === "PullRequest")
+      return {
+        ...item,
+        pull: {
+          additions: detail.additions,
+          deletions: detail.deletions,
+          mergeable: detail.mergeable,
+          checks: detail.commits.nodes[0]?.commit.statusCheckRollup?.state ?? null,
+          review: detail.reviewDecision,
+        },
+      };
+    const { parent } = detail;
+    return {
+      ...item,
+      links: {
+        parent: parent
+          ? {
+              repo: parent.repository.nameWithOwner,
+              number: parent.number,
+              title: parent.title,
+              sub: parent.subIssuesSummary,
+            }
+          : null,
+        sub: detail.subIssuesSummary,
+        blocker:
+          openBlocker(detail.blockedBy, false) ??
+          openBlocker(parent?.blockedBy, true),
+        unblocks: detail.issueDependenciesSummary.blocking,
+      },
+    };
+  });
 }
